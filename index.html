@@ -62,12 +62,15 @@ details summary{cursor:pointer;color:var(--ink)}
 footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;
   padding:9px 18px;border-radius:999px;font-size:14px;display:none;z-index:99}
+#toTop{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:98}
+#toTop.show{display:block}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>茜茜音源库</h1>
   <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · 数据 2026-12-02 全量实测</p>
+  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
   <a class="support-entry" href="#support">🧋 请我喝杯奶茶<small>音源库免费使用 · 随意赞赏，不赏也能正常用</small></a>
   <div class="stats" id="stats"></div>
 
@@ -101,12 +104,16 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
   <footer id="foot"></footer>
 </div>
 <div id="toast"></div>
+<button id="toTop" type="button" aria-label="回到顶部" title="回到顶部">↑</button>
 <script>
 let DATA=[], META={};
 const ZONES=[['all','全部'],['lx','落雪'],['musicfree','MusicFree'],['cerumusic','澜音']];
 const PLAT={wy:'网易',tx:'QQ',kw:'酷我',kg:'酷狗',mg:'咪咕',qishui:'汽水'};
 let zone='all', status='all', q='', shown=60;
 const $=s=>document.querySelector(s);
+const toTopBtn=$('#toTop');
+addEventListener('scroll',()=>{toTopBtn.classList.toggle('show',scrollY>400);},{passive:true});
+toTopBtn.addEventListener('click',()=>{scrollTo({top:0,behavior:'smooth'});});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',1600);}
 async function copyText(t,btn){
@@ -125,13 +132,248 @@ async function probe(url,timeoutMs=15000){
   catch(e){return false;}
   finally{clearTimeout(t);}
 }
+/* ===== 浏览器版验整曲 =====
+ * 办法（和本地实测同一套锚点歌）：网易 温柔 386538、QQ/酷我/酷狗/咪咕 晴天，
+ * 320k 整曲约 10.8MB、时长约 259-276 秒；100-900KB 或 11/30 秒就是试听。
+ * 验三样：时长（<audio> 读元数据，不播放也不下整首）、大小（接口给的或 Range
+ * 读到的 Content-Length）、歌名（接口返回的歌名/歌手，或音频文件头的 ID3/FLAC
+ * 标签，Range 只取前 128KB）。歌名对不上 = 串歌；歌名验不出来不算真正通过。
+ * 浏览器限制（诚实说明）：接口不给跨域头的（GD、Vkeys）读不到；http 明文后端
+ * （念心、长青）在 https 页面打不开；音频 CDN 不给跨域头的读不到标签。
+ * 完整准确的结论以侧边栏音源库服务器版（2026-12-02 实测）为准。 */
+const ANCHORS={
+  wy:{plat:'wy',label:'网易',name:'温柔',singer:'五月天',id:'386538',sec:276,size:10794885},
+  tx:{plat:'tx',label:'QQ',name:'晴天',singer:'周杰伦',id:'0039MnYb0qxYhV',sec:259,size:10792943},
+  kw:{plat:'kw',label:'酷我',name:'晴天',singer:'周杰伦',id:'228908',sec:259,size:10792943},
+  kg:{plat:'kg',label:'酷狗',name:'晴天',singer:'周杰伦',id:'B3A52A7A958BF0AED0EBFBA2E9A818B7',albumId:'966846',sec:259,size:10792943},
+  mg:{plat:'mg',label:'咪咕',name:'晴天',singer:'周杰伦',id:'60054701923',sec:259,size:10792962},
+};
+const FULL_MIN_SEC=200;
+function normName(s){return String(s||'').toLowerCase().replace(/[\s\-_·•()（）\[\]【】"'’‘.,，、。!！?？~～:：;；\/\\]+/g,'');}
+function nameCheck(title,artist,A){
+  const t=normName(title);
+  if(!t) return {res:'unknown',note:'无歌名'};
+  const want=normName(A.name);
+  if(!(t.indexOf(want)>=0||want.indexOf(t)>=0)) return {res:'mismatch',note:'标题是“'+title+'”'};
+  const a=normName(artist), sg=normName(A.singer);
+  if(a&&sg&&!(a.indexOf(sg)>=0||sg.indexOf(a)>=0)) return {res:'mismatch',note:'歌手是“'+artist+'”（疑似翻唱）'};
+  return {res:'match',note:'歌名“'+title+'”对得上'};
+}
+function decodeID3Text(raw,enc){
+  try{
+    if(enc===1){
+      const le=raw[0]===0xff&&raw[1]===0xfe;
+      return new TextDecoder(le?'utf-16le':'utf-16be').decode(raw.slice(2)).replace(/\0/g,'');
+    }
+    if(enc===2) return new TextDecoder('utf-16be').decode(raw).replace(/\0/g,'');
+    if(enc===3) return new TextDecoder('utf-8').decode(raw).replace(/\0/g,'');
+    let s=new TextDecoder('gbk').decode(raw).replace(/\0/g,'');
+    if(s.indexOf('�')>=0) s=new TextDecoder('windows-1252').decode(raw).replace(/\0/g,'');
+    return s;
+  }catch(e){return '';}
+}
+function parseID3(buf){
+  const b=new Uint8Array(buf);
+  if(b.length>10&&b[0]===0x49&&b[1]===0x44&&b[2]===0x33){
+    const ver=b[3];
+    const size=((b[6]&0x7f)<<21)|((b[7]&0x7f)<<14)|((b[8]&0x7f)<<7)|(b[9]&0x7f);
+    let off=10; const end=Math.min(10+size,b.length);
+    let title='',artist='';
+    while(off+10<=end){
+      const id=String.fromCharCode(b[off],b[off+1],b[off+2],b[off+3]);
+      if(!/^[A-Z0-9]{4}$/.test(id)) break;
+      const fsize=ver>=4?((b[off+4]&0x7f)<<21)|((b[off+5]&0x7f)<<14)|((b[off+6]&0x7f)<<7)|(b[off+7]&0x7f):((b[off+4]<<24)|(b[off+5]<<16)|(b[off+6]<<8)|b[off+7]);
+      if(fsize<=0||off+10+fsize>end) break;
+      if(id==='TIT2'||id==='TPE1'){
+        const txt=decodeID3Text(b.slice(off+11,off+10+fsize),b[off+10]);
+        if(id==='TIT2')title=txt; else artist=txt;
+      }
+      off+=10+fsize;
+    }
+    return {title:title.trim(),artist:artist.trim()};
+  }
+  if(b.length>8&&b[0]===0x66&&b[1]===0x4c&&b[2]===0x61&&b[3]===0x43){
+    let off=4;
+    while(off+4<=b.length){
+      const last=b[off]&0x80, type=b[off]&0x7f;
+      const len=(b[off+1]<<16)|(b[off+2]<<8)|b[off+3];
+      if(type===4&&off+4+len<=b.length){
+        const v=b.slice(off+4,off+4+len);
+        const dv=new DataView(v.buffer,v.byteOffset,v.byteLength);
+        let p=4+dv.getUint32(0,true);
+        const count=dv.getUint32(p,true); p+=4;
+        let title='',artist='';
+        for(let i=0;i<count&&p+4<=v.length;i++){
+          const clen=dv.getUint32(p,true); p+=4;
+          if(p+clen>v.length) break;
+          const s=new TextDecoder().decode(v.slice(p,p+clen)); p+=clen;
+          const eq=s.indexOf('=');
+          if(eq>0){const k=s.slice(0,eq).toUpperCase(), val=s.slice(eq+1);
+            if(k==='TITLE')title=val; if(k==='ARTIST')artist=val;}
+        }
+        return {title:title.trim(),artist:artist.trim()};
+      }
+      off+=4+len; if(last) break;
+    }
+  }
+  return {title:'',artist:''};
+}
+function audioDuration(url,timeoutMs){
+  return new Promise(res=>{
+    const a=new Audio(); a.preload='metadata';
+    const to=setTimeout(()=>{try{a.removeAttribute('src');a.load();}catch(e){} res({ok:false,reason:'timeout'});},timeoutMs||15000);
+    a.onloadedmetadata=()=>{clearTimeout(to);const d=a.duration;try{a.removeAttribute('src');a.load();}catch(e){} res({ok:true,dur:d});};
+    a.onerror=()=>{clearTimeout(to);res({ok:false,reason:'error'});};
+    a.src=url;
+  });
+}
+async function fetchJson(url,timeoutMs){
+  const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
+  try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,body:await r.json()};}
+  catch(e){return {ok:false,reason:'cross-origin'};}
+  finally{clearTimeout(t);}
+}
+async function fetchHead128(url,timeoutMs){
+  const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
+  try{
+    const r=await fetch(url,{headers:{Range:'bytes=0-131071'},signal:c.signal});
+    if(!r.ok&&r.status!==206) return {ok:false,reason:'http'+r.status};
+    let size=0;
+    const cr=r.headers.get('content-range');
+    if(cr){const m=/\/(\d+)$/.exec(cr); if(m) size=+m[1];}
+    if(!size){const cl=r.headers.get('content-length'); if(cl) size=+cl;}
+    if(r.status===200&&size>262144){try{if(r.body) r.body.cancel();}catch(e){} return {ok:true,buf:null,size:size};}
+    const buf=await r.arrayBuffer();
+    return {ok:true,buf:buf,size:size};
+  }catch(e){return {ok:false,reason:'cross-origin'};}
+  finally{clearTimeout(t);}
+}
+function pickUrl(b){
+  if(!b) return null;
+  if(typeof b.url==='string'&&/^https?:\/\//.test(b.url)) return b.url;
+  if(b.data&&typeof b.data.url==='string'&&/^https?:\/\//.test(b.data.url)) return b.data.url;
+  return null;
+}
+function httpsUp(u){return String(u||'').replace(/^http:\/\//i,'https://');}
+async function checkAudio(url,A,label,apiName,extraSizeNote){
+  const u=httpsUp(url);
+  const d=await audioDuration(u);
+  let durNote, full=false, trial=false;
+  if(d.ok&&isFinite(d.dur)&&d.dur>0){
+    if(d.dur>=FULL_MIN_SEC){full=true;durNote='时长 '+Math.round(d.dur)+' 秒';}
+    else if(d.dur>=5){trial=true;durNote='时长 '+Math.round(d.dur)+' 秒（试听）';}
+    else durNote='时长异常';
+  }else durNote='音频打不开（'+(d.reason==='timeout'?'15 秒超时':'加载失败')+'）';
+  let nc={res:'unknown',note:'验不了歌名'};
+  if(apiName&&apiName.title) nc=nameCheck(apiName.title,apiName.artist,A);
+  let sizeNote=extraSizeNote||'';
+  const h=await fetchHead128(u);
+  if(h.ok){
+    if(h.size&&A.size){
+      const r=h.size/A.size;
+      sizeNote+=(sizeNote?' · ':'')+'大小 '+(h.size/1048576).toFixed(2)+'MB（整曲约 '+(A.size/1048576).toFixed(2)+'MB'+(r>=0.85&&r<=1.15?'，对得上':'，差得远')+'）';
+    }
+    if(nc.res==='unknown'&&h.buf){const tag=parseID3(h.buf); if(tag.title) nc=nameCheck(tag.title,tag.artist,A);}
+  }
+  let result, verdict;
+  if(!full&&!trial){result='error';verdict=label+'：'+durNote;}
+  else if(trial){result='trial';verdict=label+'：只有试听（'+durNote+'）';}
+  else if(nc.res==='mismatch'){result='mismatch';verdict=label+'：串歌！'+durNote+'，但'+nc.note;}
+  else if(nc.res==='match'){result='pass';verdict=label+'：整曲 ✓ '+durNote+'，'+nc.note;}
+  else{result='full-noname';verdict=label+'：整曲（'+durNote+'），但歌名未验出（音频跨域读不到标签）';}
+  if(sizeNote) verdict+='；'+sizeNote;
+  return {result:result,line:verdict};
+}
+async function testXinghai(A){
+  const u=A.plat==='wy'
+    ? 'https://yy.zddyr.top/lx/api/?source=netease&songmid='+encodeURIComponent(A.id)+'&quality=320k'
+    : A.plat==='kw'
+    ? 'https://yy.zddyr.top/lx/api/?source=kw&name='+encodeURIComponent(A.name)+'&singer='+encodeURIComponent(A.singer)+'&songmid='+encodeURIComponent(A.id)+'&quality=320k'
+    : 'https://yy.zddyr.top/lx/api/?source=kg&quality=320k&songmid='+encodeURIComponent(A.id)+'&albumId='+encodeURIComponent(A.albumId||'')+'&mainHash='+encodeURIComponent(A.id)+'&hash='+encodeURIComponent(A.id);
+  const j=await fetchJson(u);
+  if(!j.ok) return {result:'error',line:'星海：接口没返回（'+(j.reason==='cross-origin'?'跨域':'HTTP '+j.reason)+'）'};
+  const b=j.body;
+  if(!b||(b.code!==200&&b.code!=='200')) return {result:'error',line:'星海：接口返回 code '+((b&&b.code)||'空')};
+  const url=pickUrl(b);
+  if(!url) return {result:'error',line:'星海：接口没给出音频地址'};
+  return await checkAudio(url,A,'星海',null);
+}
+async function testXunhuisi(A){
+  const j=await fetchJson('https://api.xunhuisi.store/API/QQMusic/Song.php?mid='+encodeURIComponent(A.id)+'&type=json');
+  if(!j.ok) return {result:'error',line:'巡回寺：接口没返回（'+(j.reason==='cross-origin'?'跨域':'HTTP '+j.reason)+'）'};
+  const b=j.body;
+  if(!b||typeof b.music_url!=='string'||!/^https?:\/\//.test(b.music_url)) return {result:'error',line:'巡回寺：接口没给出音频地址'};
+  return await checkAudio(b.music_url,A,'巡回寺',{title:b.title,artist:b.singer});
+}
+async function testOiapi(A){
+  const j=await fetchJson('https://oiapi.net/api/MiGu_Music?msg='+encodeURIComponent(A.name)+'&n=1&type=json');
+  if(!j.ok) return {result:'error',line:'溯音：接口没返回（'+(j.reason==='cross-origin'?'跨域':'HTTP '+j.reason)+'）'};
+  const d=j.body&&j.body.data;
+  if(!d||typeof d.url!=='string') return {result:'error',line:'溯音：接口没给出音频地址'};
+  let sizeNote='';
+  const hq=Array.isArray(d.types)?d.types.find(function(t){return /320/.test(t.bitrate||'');}):null;
+  if(hq&&hq.size) sizeNote='接口标 320k 大小 '+hq.size+'（整曲约 10.29MB）';
+  const url320=d.url.replace('MP3_128_16_Stero','MP3_320_16_Stero');
+  return await checkAudio(url320,A,'溯音',{title:d.song,artist:d.singer},sizeNote);
+}
+async function testHaitang(A){
+  return await checkAudio('https://musicapi.haitangw.net/music/kw.php?type=mp3&id='+encodeURIComponent(A.id)+'&level=exhigh',A,'海棠',null);
+}
+const HOUSES=[
+  {key:'xinghai',label:'星海',re:/zddyr\.top/,plats:['wy','kw','kg'],test:testXinghai},
+  {key:'xunhuisi',label:'巡回寺',re:/xunhuisi\.store/,plats:['tx'],test:testXunhuisi},
+  {key:'oiapi',label:'溯音',re:/oiapi\.net/,plats:['mg'],test:testOiapi},
+  {key:'haitang',label:'海棠',re:/musicapi\.haitangw\.net/,plats:['kw'],test:testHaitang},
+];
+const UNTESTABLE=[
+  {label:'GD',re:/gdstudio\.xyz/,note:'接口不允许浏览器跨域读取'},
+  {label:'Vkeys',re:/vkeys\.cn/,note:'接口不允许浏览器跨域读取'},
+  {label:'念心',re:/nxinxz\.com|nianxin/i,note:'http 明文链接，https 页面打不开'},
+  {label:'长青',re:/175\.27\.166\.236/,note:'http 明文链接，https 页面打不开'},
+];
+async function fetchPluginText(url,timeoutMs){
+  const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
+  try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,text:await r.text()};}
+  catch(e){return {ok:false,reason:'cross-origin'};}
+  finally{clearTimeout(t);}
+}
+async function verifyFull(url,name,platforms){
+  if(!url) return '没有文件直链，验不了整曲。';
+  if(/^http:\/\//i.test(url)) return '「'+name+'」\n音源文件是 http 明文链接，https 页面打不开，验不了整曲。';
+  const f=await fetchPluginText(url);
+  if(!f.ok) return '「'+name+'」\n取不到音源文件（'+(f.reason==='cross-origin'?'浏览器跨域限制':'链接打不开')+'），验不了整曲。\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
+  const text=f.text;
+  const jobs=[], notes=[];
+  HOUSES.forEach(function(h){
+    if(!h.re.test(text)) return;
+    const plats=h.plats.filter(function(p){return platforms.indexOf(p)>=0;}).slice(0,2);
+    plats.forEach(function(p){jobs.push(h.test(ANCHORS[p]).then(function(r){return {house:h.label,plat:p,res:r};}));});
+  });
+  UNTESTABLE.forEach(function(u){if(u.re.test(text)) notes.push(u.label+'：测不了（'+u.note+'）');});
+  if(!jobs.length){
+    return '「'+name+'」\n这条音源文件里没找到浏览器能验的后端'+(notes.length?'（'+notes.join('；')+'）':'（文件混淆或不是五平台音源）')+'，验不了整曲。\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
+  }
+  const results=await Promise.all(jobs.map(function(p){return p.catch(function(){return {house:'?',plat:'',res:{result:'error',line:'测试出错'}};});}));
+  const lines=results.map(function(r){return r.res.line+'（'+ANCHORS[r.plat].label+' '+ANCHORS[r.plat].name+'）';});
+  let verdict;
+  if(results.some(function(r){return r.res.result==='pass';})) verdict='结论：整曲 ✓ 歌名相符（真正通过）';
+  else if(results.some(function(r){return r.res.result==='mismatch';})) verdict='结论：串歌 ✗（歌名对不上，不是这首歌）';
+  else if(results.some(function(r){return r.res.result==='full-noname';})) verdict='结论：整曲，但歌名未验出——不算真正通过（音频跨域读不到标签）';
+  else if(results.some(function(r){return r.res.result==='trial';})) verdict='结论：只有试听，没有整曲';
+  else verdict='结论：这次没验出来（接口没返回或音频打不开）';
+  let tail='浏览器版只能验上面这些后端；';
+  tail+=notes.length?notes.join('；')+'。':'没发现其他已知后端。';
+  tail+='\n完整准确的整曲结论以侧边栏音源库服务器版（2026-12-02 实测）为准。';
+  return '「'+name+'」验整曲\n'+lines.join('\n')+'\n'+verdict+'\n'+tail;
+}
 function badge(s){return `<span class="badge ${esc(s)}">${esc(s)}</span>`;}
 function card(e){
   const plats=(e.platforms||[]).map(p=>`<span class="plat">${esc(PLAT[p]||p)}</span>`).join('');
   const direct=e.direct_url
     ? `<div class="linkrow"><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
        <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
-       <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button></div>`
+       <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
+       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button></div>`
     : `<div class="linkrow"><span style="color:var(--muted);font-size:13px">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
   const origin=e.origin_url
     ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
@@ -202,6 +444,18 @@ document.addEventListener('click',ev=>{
     });
     return;
   }
+  const ft=ev.target.closest('[data-fulltest]');
+  if(ft){
+    const b=ft;b.disabled=true;b.textContent='验中…';
+    const r=$('#result');r.style.display='block';
+    r.textContent=`「${ft.dataset.name}」正在验整曲…（取锚点歌验证，可能需要十几秒）`;
+    r.scrollIntoView({behavior:'smooth',block:'nearest'});
+    verifyFull(ft.dataset.fulltest,ft.dataset.name,(ft.dataset.platforms||'').split(',').filter(Boolean)).then(txt=>{
+      b.disabled=false;b.textContent='验整曲';
+      r.textContent=txt;
+    });
+    return;
+  }
 });
 $('#q').addEventListener('input',ev=>{q=ev.target.value;shown=60;render();});
 $('#status').addEventListener('change',ev=>{status=ev.target.value;shown=60;render();});
@@ -222,6 +476,7 @@ fetch('data.json').then(r=>r.json()).then(j=>{
 `数据：${META.generated} 全量实测（${META.note||''}）
 状态说明：通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
+验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌，歌名验不出来不算真正通过。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
 </script>
