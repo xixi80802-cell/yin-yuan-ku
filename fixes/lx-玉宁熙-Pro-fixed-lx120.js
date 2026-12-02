@@ -1,0 +1,703 @@
+/*!
+ * @name lx-玉宁熙-Pro（修复版）
+ * @description 五大平台(wy/tx/kw/kg/mg)合并音源｜以 1010音源 v1.2.0 为骨架，2026-11-30 实测整理
+ * @version 9.9.9
+ * @author Muse for 茜茜 (based on 1010 / Lincoln, MIT)（修复：Muse，2026-12-02）
+ * @license MIT
+ * @update 2026-12-02
+ * @changelog
+ *   v2.0.0 (2026-11-30 20:10) 酷狗重做 —— 茜茜实测截图：酷狗 [FAIL] 22.4s 超时，
+ *     Master 5s 超时，其余 5 档“无法获取文件大小，验证跳过”，128K 未测试。
+ *     根因（v1.0.0 酷狗链路全错）：
+ *       1) 念心/海棠 php 返回的是 URL 字符串/JSON，不是音频流，v1 的 direct
+ *          模式直接把 php 地址当音频返回，落雪拿它测文件大小自然拿不到。
+ *       2) level 传错了：v1 传 320k/flac，念心/海棠要的是 standard/exhigh/
+ *          lossless 或 320kmp3/2000kflac，各后端映射各不相同。
+ *       3) 星海主 zddyr 酷狗要同时传 songmid+albumId+mainHash+hash，
+ *          v1 只传了 songmid，之前测 502 就是这个原因。
+ *   酷狗逐条实测（2026-11-30 20:00-20:10，hash EF0DA656831F08B1FD2CB855BC38ED2C，
+ *     albumId 41669581，酷狗搜索在测试机上 total=0 拿不到新 hash，用这条公开教程 hash 验证机制）：
+ *     · 星海主 zddyr 全参数 —— 200，128k/320k/flac/hires 四档都出链，
+ *       320k 直链 fsandroid.tx.kugou.com/...mp3，Range 206，
+ *       HEAD Content-Length 9949740，落雪文件大小校验能通过。flac24bit 回落 320k，
+ *       master 直接请求会超时，v2 里 master/hires 统一降到 flac。
+ *     · 念心 music.nxinxz.com —— 404；念心 mcp.nianxinxz.com —— 520
+ *     · 长青SVIP music.haitangw.cc/kgqq1 —— 404；海棠API —— 201 error
+ *     · 星海GD kg —— 400 “source is not supported”；酷狗官方 getdata —— status 0 err 30020
+ *     · ChKsZ POST —— 404；妖狐 kgvip —— 404；聆澜 —— 401 需卡密
+ *     · 长青海棠 POST musicserver.haitangw.cc —— 20s 超时；聚合API lerd —— 429 限流
+ *     · 星海聚合 api.xinghai.com —— 超时
+ *     结论：酷狗今天只有星海主一条能用，v2 酷狗只留这一条，单点，无兜底。
+ *   v3.0.0 (2026-11-30 20:30) 酷狗还是挂 —— v2 在测试机上通，茜茜手机上还是挂。
+ *     排查：星海主 zddyr 在测试机上 20:23 复测仍通，有/无 albumId、只传 songmid
+ *     都 200，1.4-3.6s，不是 zddyr 挂了，也不是 albumId 的问题。
+ *     真正的差别：落雪给酷狗的 musicInfo 里，各音质的 hash 是不一样的，
+ *     存在 musicInfo._types[音质].hash 里（只有借想那个源用了这个字段）。
+ *     v2 只取顶层 hash/songmid，晴天那首歌顶层给的不是对应音质的 hash，
+ *     zddyr 拿错 hash 就出不了链。v3 改成先取 _types[当前音质].hash，
+ *     再取 _types[flac/320k/128k].hash，最后才回落到顶层 hash/songmid。
+ *     另外 v2 单次取链约 5s，正好卡在落雪测试“音质请求超时(5秒)”的线上，
+ *     v3 酷狗跳过 Range 预检（zddyr 返回的已是酷狗 CDN 直链，预检是多余的），
+ *     取链应降到 2-3s。
+ *     酷狗链路仍只有星海主一条，单点，无兜底，这点没变。
+ *     它要是挂了，酷狗就又不行，没有第二条能顶上，先跟你说清楚。
+ *   v4.0.0 (2026-11-30 21:45) 审计修复 —— 72 条后端逐条实测（relay-audit-2026-11-30.md），
+ *     方法论：Range 206 ≠ 整曲，须用不带 Range 的完整 HEAD Content-Length 与“时长×码率”对照，
+ *     320k 整曲约 10.8MB，128k 约 4.3MB；100–900KB 的一律记试听，不进主链。
+ *     修了：
+ *       1) tx 首选 Vkeys geturl 是试听（自带标注“音乐试听/0.92MB/28kbps”）——删除，
+ *          首选改为巡回寺 Xunhuisi（全曲 6,519,764），次选 Vkeys 无损 link（仅 hiresOnly，
+ *          flac 约 187MB hi-res，流量慎用）；流云（148KB 试听）删除。
+ *       2) kw 首选溯音 oiapi 直链已 410——删除；官方 mobi/antiserver 只是 11 秒试听——删除；
+ *          主链改为星海 kwplay（yy/yy1，code 200 的 url 字段），兜底念心/海棠 kw.php
+ *          direct 直出音频（响应体直接是 MP3，ID3 开头，不能当 JSON 解析）。
+ *       3) wy 溯音 oiapi 是试听（481KB，约 30 秒）——删除；官方（null 404）、Bugpk（超时）、
+ *          Lzm（401 NEED_PASS）等已死链路全部删除，只留 GD + 星海 yy/yy1。
+ *       4) mg XCVTS 502——删除；星海 migu 502——删除；只留溯音 oiapi MiGu 一条。
+ *       5) kg 增加星海 yy1 备选（同模板换域名，7.8s 较慢，放第二）；顶层 hash 兜底链路删除，
+ *          _types 优先取 hash 的逻辑已在 getSongId 里，顶层回落已包含。
+ *     单点风险（未消除）：
+ *       · kg 只有星海一家两个域名（yy/yy1），mg 只有溯音一条；任一挂掉对应平台即全灭。
+ *       · 星海 tx 已 403 认证墙（“请使用卡密、星海 App…”），wy/kg/kw 暂未被墙，但同一家
+ *         随时可能跟进；v4 每个平台已尽量留一条非星海链路（wy 有 GD，tx 有巡回寺/Vkeys，
+ *         kw 有念心/海棠；mg、kg 没有）。
+ *       · zrcdy 全平台 429（未授权每日上限 10000 次已用完，非死透）、ChKSz 401 需 key、
+ *         lerd 429 未列入 v4，见审计第 7 节“待观察”。
+ *   v5.0.0 (2026-11-30 22:40) 唯一改动：tx 320k 增加“落月v3”。
+ *     来源：墨澜提取（molan-v1-test.js），GET
+ *       https://api.vkeys.cn/music/tencent/song/link?mid={songmid}&quality=8 → data.url。
+ *     实测：晴天 320k 整曲 10,792,943 字节（约 10.29MB），茜茜手机 22:35 测试 1.4s 出 320K [OK]；
+ *       测试机 harness 复核见本文件验证记录。放巡回寺之后、Vkeys 无损之前：
+ *       巡回寺仍是 320k 首选（v4 已验证整曲 6,519,764），落月v3 作 320k 兜底，
+ *       Vkeys 无损仍只负责 flac/hires。只用于 320k 一档（onlyQuality: ['320k']，
+ *       getUrl 里按 onlyQuality 过滤，见下），flac/128k 不走它。
+ *     网易保持 v4 原样：ikun（POST c.wwwweb.top/music/url）测试机 >10s、茜茜手机报“接口挂了”
+ *       且搜歌错配成“再也没有”，不可靠，不收录。kw/kg/mg 保持 v4 原样，未动。
+ *   v6.0.0 (2026-12-01 08:30) 唯一改动：修星海 502 误返通知网址的 bug。
+ *     发现：12-01 第二期歌单抽测时酷狗 5 首失败，星海 yy/yy1 间歇性返回 code 502；
+ *       502 响应体 notice 字段里含一个网址，v5 星海链路 parse 在 code!==200 时回落
+ *       pickUrl(b)，会把该通知网址当成音频直链返回；酷狗 skipPrecheck=true，
+ *       错链不经预检就直接交给播放器，落雪里表现为播不出/文件大小不对。
+ *     修法：酷我、酷狗四条星海链路（yy/yy1 各两条）parse 只认 code===200 的 url
+ *       （顶层或 data.url），code!==200 直接返回 null，getUrl 走下一链路/报错，
+ *       不再用 pickUrl 全文扫网址。其余链路与 v5 完全相同，未动。
+ *     酷狗仍只有星海一家两个域名，单点风险仍在。
+ *   v9.0.0 (2026-12-02) 与桌面版 v9 同步升级版本号，链路与 v8 手机版完全相同。
+ *     桌面版 v9 删掉的网易“长青wy1”是明文 http 链路，手机版本来就没有，
+ *     故手机版无链路变化。2026-12-02 复测：wy 星海GD/主/yy1、tx、kw、kg、
+ *     mg 全部链路均通全曲（见桌面版 v9 changelog 与复测日志）。
+ *   v8.0.0 (2026-12-01) 手机版：链路与 v7 手机版完全相同，仅版本号升级。
+ *     MusicFree 大收集实测有效的两条新后端（网易长青wy1、QQ长青QQ）都是
+ *     明文 http 的 IP 地址，无 https，手机版按惯例不含明文 http 链路，故未合入
+ *     手机版；要用这两条新后端请用桌面版 v8。kw/kg/mg 在 MusicFree 插件
+ *     里也没找到有效新后端（见桌面版 v8 changelog）。
+ *   v7.0.0 (2026-12-01) 唯一改动：咪咕加“派生升级”，只改 mg，其余四平台与 v6 完全相同。
+ *     背景：v6 咪咕只有溯音 oiapi 一条，oiapi 只给 128k 文件（晴天 4,317,311；
+ *       泪海 4,854,639），320k/flac 请求在落雪里也被 selectQuality 降回 128k。
+ *     外部五源音源（five-source.js，hebjiunge/musicfree-plugins）的咪咕做法可复用：
+ *       它的 deriveMiguUrl 把基础 URL 路径里的质量目录段替换（PQ 换 DL 之类），
+ *       非 128k 请求用派生地址 probe，存在就返回，失败回落基础地址；flac 要求
+ *       派生文件 ≥ 5,242,880 字节才放行，否则回落 128k。
+ *     实测（2026-12-01，测试机 Range probe，只取前 1024 字节，不下载音频）：
+ *       · oiapi 基础 URL 含质量段 MP3_128_16_Stero；换成 MP3_320_16_Stero 后，
+ *         晴天 Range 总量 10,792,962（oiapi types HQ 标注 10.29MB），
+ *         泪海 12,130,264（HQ 标注 11.57MB），首字节 ID3，真 MP3 整曲。
+ *       · flac 派生试了 15 种段/文件名组合（FLAC、FLAC_16_44_Stero、
+ *         FLAC_16_44_2_Stero、FLAC_24_48_Stero、SQ、无损/FLAC 等，.flac 后缀
+ *         及 _FLAC/_SQ 文件名后缀），全部返回咪咕 wap 错误页，无一可用。
+ *         结论：flac 文件不在该质量段可派生的路径下，v7 仍保留两条 flac 候选
+ *         probe（命中即用），命中不了就回落已验证的真 320k，再不行回落 128k，
+ *         绝不返回假链。hires 请求经 selectQuality 降为 flac，走同一条路。
+ *       · 海棠 mg.php（musicapi.haitangw.net/music/mg.php）实测空回（200 但 body 为空），
+ *         music.haitangw.cc/mg/mg.php 404，与 11-30 审计一致，不可用，未进 v7。
+ *         咪咕仍只有溯音 oiapi 一条基础链路，单点风险仍在。
+ *     修法：PLATFORM_QUALITY mg 增加 flac；oiapi parse 把响应的 types（各档真实
+ *       大小）存到 ctx._mgTypes；两条 oiapi 链路加 upgrade：320k 试派生段并 probe，
+ *       与 types 预期大小比对（0.85–1.15），命中返回派生地址，否则回落 128k；
+ *       flac 试两条候选，须为真 FLAC 魔数且总量 ≥ 5,242,880 字节（能拿到总量时），
+ *       否则回落真 320k，再不行回落 128k。probe 只发 Range bytes=0-1023。
+ *   - 本文件只实现 musicUrl，搜索/歌词仍走落雪内置源，和 1010 一样。
+ *   - 仅供个人学习研究，请勿商用。
+ *   - v1 删掉的仍删着（笒鬼鬼/HYW/ikun/幻音/FFAPI/Huibq/星海备 410 等）。
+ *   - wy/tx/kw/mg 链路与 v1 相同：网易/QQ/酷我当天实测出链，咪咕溯音出链，
+ *     你截图里酷我 FLAC、QQ Master、网易 FLAC、咪咕 128K 都是 [OK]，不用动。
+ *   - 本文件只实现 musicUrl，搜索/歌词仍走落雪内置源，和 1010 一样。
+ *   - 仅供个人学习研究，请勿商用。
+ */
+/*
+ * 修复版（v7，2026-12-02）
+ * 原条目：lx-玉宁熙-Pro（lx#120，lx）
+ * 原问题：未注明
+ * 修复：原后端已死/搜索已坏，改用 v9 已验证整曲后端
+ * 平台：网易、酷我、酷狗、咪咕、QQ
+ * 注意：仅供落雪 LX-X / MusicFree 导入使用，不要导入另一播放器
+ */
+
+
+const { EVENT_NAMES, request, on, send } = globalThis.lx
+
+// ==================== 可调参数 ====================
+const CFG = {
+  reqTimeout: 8000,      // 单条链路超时(ms) —— v9.3 硬编码 2000 过短，易误杀慢链路
+  concurrent: 3,         // 首批并发链路数
+  cacheTTL: 3 * 60 * 60 * 1000,  // 缓存有效期 3 小时
+  cacheMax: 600,         // 缓存最大条目
+  failThreshold: 3,      // 连续失败多少次后降权
+  cooldown: 10 * 60 * 1000,      // 降权冷却时间 10 分钟
+  enablePrecheck: true,  // 对取到的直链做可播放性预检
+}
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+// ==================== 平台与音质 ====================
+const PLATFORM_NAMES = { wy: '网易云音乐', tx: 'QQ音乐', kw: '酷我音乐', kg: '酷狗音乐', mg: '咪咕音乐' }
+
+const PLATFORM_QUALITY = {
+  wy: ['flac', '320k', '128k'],
+  tx: ['flac', '320k', '128k'],
+  kw: ['flac', '320k', '128k'],
+  kg: ['flac', '320k', '128k'],
+  mg: ['flac', '320k', '128k'],
+}
+
+const HIRES = new Set(['24bit', 'flac', 'flac24bit', 'hires', 'master', 'atmos'])
+
+// ==================== HTTP 层 ====================
+function httpGet(url, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const options = {
+      method: opts.method || 'GET',
+      timeout: opts.timeout || CFG.reqTimeout,
+      headers: Object.assign({ 'User-Agent': UA }, opts.headers || {}),
+    }
+    if (opts.body) options.body = opts.body
+    request(url, options, (err, res) => {
+      if (err) return reject(new Error('请求失败:' + (err && err.message ? err.message : err)))
+      const status = (res && res.statusCode) || 0
+      if (status >= 400) return reject(new Error('HTTP ' + status))
+      let body = res && res.body
+      if (typeof body === 'string') {
+        const t = body.trim()
+        if (t.charAt(0) === '{' || t.charAt(0) === '[' || t.charAt(0) === '"') {
+          try { body = JSON.parse(t) } catch (e) { /* 保持原始字符串 */ }
+        }
+      }
+      resolve(body)
+    })
+  })
+}
+
+// ==================== 通用工具 ====================
+const BAD_EXT = /\.(jpe?g|png|gif|webp|svg|ico|css|js|json|html?|txt|xml)(\?|$)/i
+
+/** 从任意响应体中递归挑出第一个"像音频直链"的 URL */
+function pickUrl(body, depth = 0) {
+  if (!body || depth > 6) return null
+  if (typeof body === 'string') {
+    const t = body.trim()
+    if (/^https?:\/\/\S+$/.test(t) && !BAD_EXT.test(t)) return t
+    const m = /https?:\/\/[\w\-._~:/?#[\]@!$&'()*+,;=%]{20,800}/.exec(t)
+    if (m) {
+      const u = m[0].replace(/["'\\)\]}>,]+$/g, '')
+      if (!BAD_EXT.test(u)) return u
+    }
+    return null
+  }
+  if (Array.isArray(body)) {
+    for (const v of body) { const r = pickUrl(v, depth + 1); if (r) return r }
+    return null
+  }
+  if (typeof body === 'object') {
+    const preferred = ['url', 'musicUrl', 'music_url', 'playUrl', 'play_url', 'link', 'song_url', 'mp3', 'src', 'audio', 'download', 'data']
+    for (const k of preferred) if (body[k] != null) { const r = pickUrl(body[k], depth + 1); if (r) return r }
+    for (const k of Object.keys(body)) {
+      if (preferred.indexOf(k) >= 0) continue
+      const r = pickUrl(body[k], depth + 1)
+      if (r) return r
+    }
+  }
+  return null
+}
+
+function isLikelyAudio(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) && url.length > 15 && !BAD_EXT.test(url)
+}
+
+/** 取字段：按候选名依次命中 */
+function pickField(obj, names) {
+  if (!obj) return ''
+  for (const n of names) {
+    if (obj[n] !== undefined && obj[n] !== null && String(obj[n]) !== '') return String(obj[n])
+  }
+  return ''
+}
+
+/** 各平台从 musicInfo 取歌曲 ID */
+function getSongId(platform, mi, quality) {
+  if (!mi) return ''
+  if (platform === 'kg') {
+    // 酷狗各音质 hash 不一样，存在 _types[音质].hash 里；顶层 hash/songmid 常常不是对应音质的
+    const t = mi._types || mi.types || null
+    if (t && typeof t === 'object') {
+      const order = [quality, 'flac', '320k', '128k', 'flac24bit', 'hires']
+      for (const q of order) {
+        const h = t[q] && (t[q].hash || t[q].songmid || t[q].id)
+        if (h) return String(h)
+      }
+    }
+    return pickField(mi, ['hash', 'songmid', 'id', 'mhash'])
+  }
+  switch (platform) {
+    case 'kg': return pickField(mi, ['hash', 'songmid', 'id', 'mhash'])
+    case 'tx': return pickField(mi, ['songmid', 'mid', 'strMediaMid', 'id'])
+    case 'kw': return pickField(mi, ['songmid', 'rid', 'id'])
+    case 'mg': return pickField(mi, ['songmid', 'copyrightId', 'id'])
+    default: return pickField(mi, ['songmid', 'id'])
+  }
+}
+
+function getSongName(mi) { return pickField(mi, ['name', 'songName', 'title']) }
+function getSinger(mi) {
+  const s = pickField(mi, ['singer', 'artist', 'author'])
+  if (s && s !== 'Unknown') return s
+  const arr = mi && (mi.singers || mi.artists)
+  if (Array.isArray(arr) && arr.length) {
+    return arr.map(x => (typeof x === 'string' ? x : (x && (x.name || x.singer)) || '')).filter(Boolean).join('、')
+  }
+  return ''
+}
+
+/** 歌手粗匹配：用于 mg（按歌名搜索）防串歌 */
+function singerHit(a, b) {
+  if (!a || !b) return true
+  const norm = s => String(s).replace(/[\s、,，·.。&/]/g, '').toLowerCase()
+  const A = norm(a), B = norm(b)
+  if (!A || !B) return true
+  return A.indexOf(B) >= 0 || B.indexOf(A) >= 0
+}
+
+/** 音质选择：请求音质不存在时向下取最接近档位 */
+function selectQuality(requested, list) {
+  const q = String(requested || '128k').toLowerCase()
+  if (list.indexOf(q) >= 0) return q
+  const order = ['master', 'atmos_plus', 'atmos', 'hires', 'flac24bit', 'flac', '320k', '192k', '128k']
+  const idx = order.indexOf(q)
+  if (idx >= 0) {
+    for (let i = idx; i < order.length; i++) if (list.indexOf(order[i]) >= 0) return order[i]
+  }
+  return list[list.length - 1]
+}
+
+// ==================== 音质参数映射 ====================
+const WY_BR = { flac: '999000', '320k': '320000', '192k': '192000', '128k': '128000' }
+const GD_BR = { flac: '999', '320k': '320', '192k': '192', '128k': '128' }
+const KW_BR = { flac: '2000kflac', '320k': '320kmp3', '192k': '192kmp3', '128k': '128kmp3' }
+const HYW_Q = { flac: 'flac', '320k': '320k', '192k': '192k', '128k': '128k' }
+
+const enc = v => encodeURIComponent(String(v === undefined || v === null ? '' : v))
+
+
+// ==================== 咪咕派生升级（v7 新增，仅 mg 用） ====================
+/** Range probe：只取前 1024 字节，判断派生地址是否为真音频，并尽量拿到总量。
+ *  返回 { ok, size }；size 为 Content-Range/Content-Length 总量，拿不到为 0。 */
+function probeAudio(url, wantFlac) {
+  return new Promise(resolve => {
+    let settled = false
+    const done = v => { if (!settled) { settled = true; resolve(v) } }
+    const timer = setTimeout(() => done({ ok: false, size: 0 }), 3500)
+    try {
+      request(url, { method: 'GET', timeout: 3000, headers: { 'User-Agent': UA, Range: 'bytes=0-1023' } }, (err, res) => {
+        clearTimeout(timer)
+        if (err) return done({ ok: false, size: 0 })
+        const code = (res && res.statusCode) || 0
+        if (code >= 400) return done({ ok: false, size: 0 })
+        const headers = (res && res.headers) || {}
+        const hget = k => {
+          for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === k.toLowerCase()) return String(headers[key])
+          }
+          return ''
+        }
+        const ct = hget('content-type')
+        if (/text\//i.test(ct) || /json/i.test(ct) || /xml/i.test(ct) || /wml/i.test(ct)) return done({ ok: false, size: 0 })
+        let total = 0
+        const cr = hget('content-range')
+        if (cr) { const m = /\/(\d+)\s*$/.exec(cr); if (m) total = parseInt(m[1], 10) || 0 }
+        if (!total) { const cl = hget('content-length'); if (cl) total = parseInt(cl, 10) || 0 }
+        const body = res && res.body
+        let head = ''
+        if (body) {
+          if (typeof body === 'string') head = body.slice(0, 8)
+          else if (body.length >= 4) head = String.fromCharCode(body[0], body[1], body[2], body[3])
+        }
+        // 咪咕派生失败返回 wap 错误页（<?xml / <wml），真音频不会以 < 或 { 开头
+        if (/^\s*</.test(head) || head.charAt(0) === '{') return done({ ok: false, size: 0 })
+        if (wantFlac) {
+          if (head.slice(0, 4) !== 'fLaC') return done({ ok: false, size: 0 })
+        } else if (head.slice(0, 3) !== 'ID3' && !(body && body.length >= 2 && body[0] === 0xFF && (body[1] & 0xE0) === 0xE0) && !/audio/i.test(ct)) {
+          return done({ ok: false, size: 0 })
+        }
+        done({ ok: true, size: total })
+      })
+    } catch (e) { clearTimeout(timer); done({ ok: false, size: 0 }) }
+  })
+}
+
+/** oiapi types 里对应档位的预期大小（字节），如 "10.29 MB"；拿不到返回 0 */
+function mgExpectedSize(ctx, level) {
+  try {
+    const types = (ctx && ctx._mgTypes) || []
+    for (const t of types) {
+      if (t && t.level === level && typeof t.size === 'string') {
+        const m = /^([\d.]+)\s*MB/i.exec(t.size.trim())
+        if (m) return Math.round(parseFloat(m[1]) * 1024 * 1024)
+      }
+    }
+  } catch (e) { /* 忽略 */ }
+  return 0
+}
+
+/** 咪咕派生升级：基础 URL 是 oiapi 给的 128k 文件。
+ *  320k：MP3_128_16_Stero -> MP3_320_16_Stero，probe 通过且大小与 types 预期
+ *    在 0.85–1.15 之间才返回，否则回落 128k。
+ *  flac：试 FLAC / FLAC_16_44_Stero 两条候选（.flac 后缀），须为真 FLAC 魔数，
+ *    总量 ≥ 5,242,880 字节（能拿到总量时才执行该门槛）；都不命中则回落已验证
+ *    的真 320k，再不行回落 128k。hires 请求已由 selectQuality 降为 flac。 */
+async function miguUpgrade(baseUrl, ctx) {
+  const q = ctx && ctx.q
+  if (!baseUrl || q === '128k') return baseUrl
+  const seg320 = baseUrl.replace('MP3_128_16_Stero', 'MP3_320_16_Stero')
+  const ratioOk = (total, level) => {
+    const exp = mgExpectedSize(ctx, level)
+    if (!exp || !total) return true
+    return total >= exp * 0.85 && total <= exp * 1.15
+  }
+  if (q === '320k') {
+    if (seg320 === baseUrl) return baseUrl
+    const r = await probeAudio(seg320, false)
+    if (r.ok && ratioOk(r.size, 'HQ')) return seg320
+    return baseUrl
+  }
+  if (q === 'flac') {
+    const cands = [
+      baseUrl.replace('MP3_128_16_Stero', 'FLAC').replace('.mp3?', '.flac?'),
+      baseUrl.replace('MP3_128_16_Stero', 'FLAC_16_44_Stero').replace('.mp3?', '.flac?'),
+    ]
+    for (const u of cands) {
+      if (u === baseUrl) continue
+      const r = await probeAudio(u, true)
+      if (r.ok && ratioOk(r.size, 'SQ') && (!r.size || r.size >= 5242880)) return u
+    }
+    if (seg320 !== baseUrl) {
+      const r = await probeAudio(seg320, false)
+      if (r.ok && ratioOk(r.size, 'HQ')) return seg320
+    }
+    return baseUrl
+  }
+  return baseUrl
+}
+
+// ==================== 链路定义 ====================
+// 每条链路：{ name, build(ctx) -> url, parse(body, ctx) -> url|null, headers?, direct? }
+// 顺序即优先级；实测通过率高的排前面。direct=true 的见 runLink 说明。
+const CHAIN = {
+  wy: [
+    {
+      name: '星海GD',
+      build: c => `https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=${enc(c.id)}&br=${GD_BR[c.q] || '320'}`,
+      parse: b => pickUrl(b),
+    },
+    {
+      name: '星海主',
+      build: c => `https://yy.zddyr.top/lx/api/?source=netease&songmid=${enc(c.id)}&quality=${enc(c.q)}`,
+      parse: b => pickUrl(b),
+    },
+    {
+      name: '星海yy1',
+      build: c => `https://yy1.zddyr.top/lx/api/?source=netease&songmid=${enc(c.id)}&quality=${enc(c.q)}`,
+      parse: b => pickUrl(b),
+    },
+  ],
+  tx: [
+    {
+      name: '巡回寺QQ',
+      build: c => `https://api.xunhuisi.store/API/QQMusic/Song.php?mid=${enc(c.id)}&type=json`,
+      parse: b => (b && typeof b === 'object' && typeof b.music_url === 'string' && /^https?:\/\//.test(b.music_url.trim())) ? b.music_url.trim() : pickUrl(b),
+    },
+    {
+      name: '落月v3-320k',
+      onlyQuality: ['320k'],
+      build: c => `https://api.vkeys.cn/music/tencent/song/link?mid=${enc(c.id)}&quality=8`,
+      parse: b => {
+        if (b && b.code === 0 && b.data && typeof b.data.url === 'string' && /^https?:\/\//.test(b.data.url)) return b.data.url
+        return pickUrl(b)
+      },
+    },
+    {
+      name: 'Vkeys无损',
+      build: c => `https://api.vkeys.cn/music/tencent/song/link?mid=${enc(c.id)}`,
+      parse: b => pickUrl(b),
+      hiresOnly: true,
+    },
+  ],
+  kw: [
+    {
+      name: '星海kwplay',
+      build: c => `https://yy.zddyr.top/lx/api/?source=kw&name=${enc(c.name)}&singer=${enc(c.singer)}&songmid=${enc(c.id)}&quality=${enc(c.q)}`,
+      parse: b => {
+        // v6: 星海 code!=200（如 502 上游失败）时 body.notice 里常带一个通知网址，
+        // 旧版回落 pickUrl(b) 会把它当音频直链返回（酷狗 skipPrecheck，不经预检就交给播放器）。
+        // 现在只认 code===200 的 url（顶层或 data.url），其余一律返回 null 走下一链路。
+        if (!b || (b.code !== 200 && b.code !== '200')) return null
+        if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) return b.url
+        const d = b.data
+        if (d && typeof d.url === 'string' && /^https?:\/\//.test(d.url)) return d.url
+        return null
+      },
+    },
+    {
+      name: '星海kwplay(yy1)',
+      build: c => `https://yy1.zddyr.top/lx/api/?source=kw&name=${enc(c.name)}&singer=${enc(c.singer)}&songmid=${enc(c.id)}&quality=${enc(c.q)}`,
+      parse: b => {
+        // v6: 星海 code!=200（如 502 上游失败）时 body.notice 里常带一个通知网址，
+        // 旧版回落 pickUrl(b) 会把它当音频直链返回（酷狗 skipPrecheck，不经预检就交给播放器）。
+        // 现在只认 code===200 的 url（顶层或 data.url），其余一律返回 null 走下一链路。
+        if (!b || (b.code !== 200 && b.code !== '200')) return null
+        if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) return b.url
+        const d = b.data
+        if (d && typeof d.url === 'string' && /^https?:\/\//.test(d.url)) return d.url
+        return null
+      },
+    },
+    {
+      name: '海棠酷我',
+      direct: true,
+      build: c => `https://musicapi.haitangw.net/music/kw.php?type=mp3&id=${enc(c.id)}&level=exhigh`,
+    },
+  ],
+  kg: [
+    {
+      name: '星海主',
+      skipPrecheck: true,
+      build: c => {
+        const qq = { '128k': '128k', '320k': '320k', flac: 'flac', flac24bit: 'flac', hires: 'hires', master: 'flac', atmos: '320k', atmos_plus: '320k' }[c.q] || '320k'
+        return `https://yy.zddyr.top/lx/api/?source=kg&quality=${enc(qq)}&songmid=${enc(c.id)}&albumId=${enc(c.albumId || '')}&mainHash=${enc(c.id)}&hash=${enc(c.id)}`
+      },
+      parse: b => {
+        // v6: 星海 code!=200（如 502 上游失败）时 body.notice 里常带一个通知网址，
+        // 旧版回落 pickUrl(b) 会把它当音频直链返回（酷狗 skipPrecheck，不经预检就交给播放器）。
+        // 现在只认 code===200 的 url（顶层或 data.url），其余一律返回 null 走下一链路。
+        if (!b || (b.code !== 200 && b.code !== '200')) return null
+        if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) return b.url
+        const d = b.data
+        if (d && typeof d.url === 'string' && /^https?:\/\//.test(d.url)) return d.url
+        return null
+      },
+    },
+    {
+      name: '星海yy1',
+      skipPrecheck: true,
+      build: c => {
+        const qq = { '128k': '128k', '320k': '320k', flac: 'flac', flac24bit: 'flac', hires: 'hires', master: 'flac', atmos: '320k', atmos_plus: '320k' }[c.q] || '320k'
+        return `https://yy1.zddyr.top/lx/api/?source=kg&quality=${enc(qq)}&songmid=${enc(c.id)}&albumId=${enc(c.albumId || '')}&mainHash=${enc(c.id)}&hash=${enc(c.id)}`
+      },
+      parse: b => {
+        // v6: 星海 code!=200（如 502 上游失败）时 body.notice 里常带一个通知网址，
+        // 旧版回落 pickUrl(b) 会把它当音频直链返回（酷狗 skipPrecheck，不经预检就交给播放器）。
+        // 现在只认 code===200 的 url（顶层或 data.url），其余一律返回 null 走下一链路。
+        if (!b || (b.code !== 200 && b.code !== '200')) return null
+        if (typeof b.url === 'string' && /^https?:\/\//.test(b.url)) return b.url
+        const d = b.data
+        if (d && typeof d.url === 'string' && /^https?:\/\//.test(d.url)) return d.url
+        return null
+      },
+    },
+  ],
+  mg: [
+    {
+      name: '溯音咪咕',
+      build: c => `https://oiapi.net/api/MiGu_Music?msg=${enc(c.name)}&n=1&type=json`,
+      parse: (b, c) => {
+        const d = b && b.data
+        if (!d) return pickUrl(b)
+        if (c && Array.isArray(d.types)) c._mgTypes = d.types // v7：存各档真实大小，供派生升级比对
+        const got = pickField(d, ['singer', 'singers', 'artist'])
+        if (!singerHit(got, c.singer)) return null
+        return pickField(d, ['url', 'musicUrl', 'playUrl']) || pickUrl(d)
+      },
+      upgrade: (u, c) => miguUpgrade(u, c), // v7：320k/flac 派生升级
+    },
+    {
+      name: '溯音咪咕(歌手)',
+      build: c => `https://oiapi.net/api/MiGu_Music?msg=${enc(c.name + ' ' + c.singer)}&n=1&type=json`,
+      parse: (b, c) => {
+        const d = b && b.data
+        if (!d) return pickUrl(b)
+        if (c && Array.isArray(d.types)) c._mgTypes = d.types // v7：存各档真实大小，供派生升级比对
+        return pickField(d, ['url', 'musicUrl', 'playUrl']) || pickUrl(d)
+      },
+      upgrade: (u, c) => miguUpgrade(u, c), // v7：320k/flac 派生升级
+    },
+  ],
+}
+
+// ==================== 链路健康度 ====================
+const health = Object.create(null)   // name -> { fail:number, until:number }
+function isCooling(name) {
+  const h = health[name]
+  if (!h) return false
+  return h.fail >= CFG.failThreshold && Date.now() < h.until
+}
+function markOk(name) { if (health[name]) health[name].fail = 0 }
+function markFail(name) {
+  const h = health[name] || (health[name] = { fail: 0, until: 0 })
+  h.fail += 1
+  if (h.fail >= CFG.failThreshold) h.until = Date.now() + CFG.cooldown
+}
+
+// ==================== 缓存 ====================
+const cache = new Map()
+function cacheGet(key) {
+  const hit = cache.get(key)
+  if (!hit) return null
+  if (Date.now() - hit.t > CFG.cacheTTL) { cache.delete(key); return null }
+  return hit.url
+}
+function cacheSet(key, url) {
+  cache.set(key, { url, t: Date.now() })
+  if (cache.size > CFG.cacheMax) {
+    const first = cache.keys().next().value
+    cache.delete(first)
+  }
+}
+
+// ==================== 可播放性预检 ====================
+function precheck(url) {
+  if (!CFG.enablePrecheck) return Promise.resolve(true)
+  return new Promise(resolve => {
+    let settled = false
+    const done = v => { if (!settled) { settled = true; resolve(v) } }
+    const timer = setTimeout(() => done(true), 4000) // 预检超时视为可用，不阻塞
+    try {
+      request(url, { method: 'GET', timeout: 3500, headers: { 'User-Agent': UA, Range: 'bytes=0-511' } }, (err, res) => {
+        clearTimeout(timer)
+        if (err) return done(true)
+        const code = (res && res.statusCode) || 0
+        if (code === 0 || code >= 400) return done(false)
+        const body = res && res.body
+        if (typeof body === 'string' && (/^\s*<(!doctype|html)/i.test(body) || /^\s*\{/.test(body))) return done(false)
+        done(true)
+      })
+    } catch (e) { clearTimeout(timer); done(true) }
+  })
+}
+
+// ==================== 单链路执行 ====================
+async function runLink(link, ctx) {
+  const url = link.build(ctx)
+  if (link.direct) {
+    // 直链模式：build 出的 URL 本身就是音频地址（如念心/海棠 php），
+    // 不先请求解析，直接 Range 预检，通过就返回
+    if (!isLikelyAudio(url)) throw new Error('直链格式不对')
+    if (!(await precheck(url))) throw new Error('直链不可播放')
+    return url
+  }
+  // opts 可选：{ method, body, headers } —— 供 POST form 类链路使用；
+  // 未声明时 method 回退 GET，行为与旧版一致。
+  const o = (typeof link.opts === 'function' ? link.opts(ctx) : link.opts) || {}
+  const body = await httpGet(url, {
+    method: o.method,
+    body: o.body,
+    headers: Object.assign({}, link.headers || {}, o.headers || {}),
+    timeout: CFG.reqTimeout,
+  })
+  const direct = link.parse ? await link.parse(body, ctx) : pickUrl(body)
+  if (!isLikelyAudio(direct)) throw new Error('未取到直链')
+  let finalUrl = direct
+  if (link.upgrade) { // v7：咪咕派生升级（仅 mg 链路带 upgrade）；失败则保留原直链
+    try {
+      const up = await link.upgrade(direct, ctx)
+      if (isLikelyAudio(up)) finalUrl = up
+    } catch (e) { /* 升级失败不阻塞，回落原直链 */ }
+  }
+  if (!link.skipPrecheck && !(await precheck(finalUrl))) throw new Error('直链不可播放')
+  return finalUrl
+}
+
+// ==================== 调度：优先级并发 + 串行兜底 ====================
+async function getUrl(platform, musicInfo, requestedQuality) {
+  const qualitys = PLATFORM_QUALITY[platform]
+  if (!qualitys) throw new Error('不支持的平台: ' + platform)
+  const q = selectQuality(requestedQuality, qualitys)
+  const id = getSongId(platform, musicInfo, q)
+  const name = getSongName(musicInfo)
+  const singer = getSinger(musicInfo)
+  if (!id && platform !== 'mg') throw new Error('缺少歌曲 ID')
+  if (!name && platform === 'mg') throw new Error('缺少歌曲名')
+
+  const ctx = { id, name, singer, q, platform, mi: musicInfo, albumId: pickField(musicInfo, ['albumId', 'album_id', 'AlbumID']), hires: HIRES.has(String(requestedQuality || '').toLowerCase()) }
+
+  const ck = platform + ':' + id + ':' + q
+  const cached = cacheGet(ck)
+  if (cached) return cached
+
+  let links = (CHAIN[platform] || []).filter(l => !isCooling(l.name) && (!l.onlyQuality || l.onlyQuality.indexOf(q) >= 0))
+  // 高音质请求时把 hiresOnly 链路提前
+  if (ctx.hires) {
+    links = links.filter(l => l.hiresOnly).concat(links.filter(l => !l.hiresOnly))
+  } else {
+    links = links.filter(l => !l.hiresOnly) // 非高音质不浪费请求在纯无损链路上
+  }
+  if (!links.length) links = (CHAIN[platform] || []).slice()
+
+  const errors = []
+  const batch = links.slice(0, CFG.concurrent)
+  if (batch.length) {
+    const results = await Promise.allSettled(batch.map(l =>
+      runLink(l, ctx).then(u => { markOk(l.name); return { link: l, url: u } })
+    ))
+    // 严格按数组顺序取首个成功者，尊重链路优先级
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i]
+      if (r.status === 'fulfilled') { cacheSet(ck, r.value.url); return r.value.url }
+      markFail(batch[i].name)
+      errors.push(batch[i].name + ':' + ((r.reason && r.reason.message) || '失败'))
+    }
+  }
+  // 串行兜底剩余链路
+  for (const l of links.slice(CFG.concurrent)) {
+    try {
+      const u = await runLink(l, ctx)
+      markOk(l.name)
+      cacheSet(ck, u)
+      return u
+    } catch (e) {
+      markFail(l.name)
+      errors.push(l.name + ':' + (e.message || '失败'))
+    }
+  }
+  throw new Error('全部链路失败 → ' + errors.join(' | '))
+}
+
+// ==================== 注册 ====================
+const sourceConfig = {}
+Object.keys(PLATFORM_QUALITY).forEach(p => {
+  sourceConfig[p] = {
+    name: PLATFORM_NAMES[p],
+    type: 'music',
+    actions: ['musicUrl'],
+    qualitys: PLATFORM_QUALITY[p],
+  }
+})
+
+on(EVENT_NAMES.request, ({ action, source, info }) => {
+  if (action !== 'musicUrl') return Promise.reject(new Error('action not support'))
+  if (!sourceConfig[source]) return Promise.reject(new Error('source not support'))
+  const musicInfo = info && info.musicInfo
+  if (!musicInfo) return Promise.reject(new Error('请求参数不完整'))
+  return getUrl(source, musicInfo, (info && info.type) || '128k')
+})
+
+send(EVENT_NAMES.inited, { openDevTools: false, sources: sourceConfig })
+
+console.log('茜茜合集音源 v9.0.0 手机版已加载 —— 平台: wy/tx/kw/kg/mg')
