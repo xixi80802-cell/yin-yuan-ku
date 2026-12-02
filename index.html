@@ -180,7 +180,8 @@ async function probe(url,timeoutMs=15000){
  * 歌词：浏览器版不测歌词（没有歌词接口可跨域读），歌词一律显示库里记录。
  * 浏览器限制（诚实说明）：接口不给跨域头的（GD、Vkeys）读不到；http 明文后端
  * （念心、长青）在 https 页面打不开；音频 CDN 不给跨域头的读不到标签。
- * 现测不了的歌名/歌词，显示库里 2026-12-02 服务器实测记录（见 recBlock），
+ * 现测不了的歌名/歌词，显示库里服务器实测记录（见 recBlock）：优先 v8 字段
+ *（2026-12-03 批量实测），没有 v8 字段时走 v7 记录（2026-12-02），
  * 明确标“记录”，不冒充现测；记录里没有歌名/歌词结论的，如实写没有，不编造。
  * 串歌无论现测发现还是记录里 status=串歌，都红色标出（见 .chuan）。
  * 完整准确的结论以侧边栏音源库服务器版（2026-12-02 实测）为准。 */
@@ -391,45 +392,79 @@ function recSentences(text,keys){
       return s;
     });
 }
-/* 库里 2026-12-02 服务器实测记录里的歌名/歌词结论（原版或修复版）。
- * 返回 {name, lyric}：有结论就原样引用记录里的分句，没有就如实写没有。 */
+/* 库里服务器实测记录里的歌名/歌词结论（原版或修复版）。
+ * 优先级：v8 字段（name_verdict/name_detail、lyric_verdict/lyric_detail，
+ * 修复版 fixed_name_verdict/fixed_name_detail、fixed_lyric_verdict/
+ * fixed_lyric_detail，日期见 songlyric_checked_at）→ v7 记录
+ *（status/status_detail、fixed_verdict.shared_note）→ 如实写没有。
+ * v7 数据里没有 v8 字段，代码必须容错（字段缺失就走下一档）。
+ * 返回 {name, lyric, nameSrc, lyricSrc}，src 为 'v8' | 'v7' | 'none'，
+ * 供 recBlock 给 v8 行打标注；有结论就原样引用记录，不编造。 */
+function v8line(verdict,detail){
+  if(!verdict) return null;
+  return verdict+(detail?'（'+detail+'）':'');
+}
 function recNameLyric(e,which){
   if(which==='fixed'){
     const fv=e.fixed_verdict;
-    if(!fv) return {name:'没有修复版实测记录',lyric:'没有修复版实测记录'};
+    const nm8=v8line(e.fixed_name_verdict,e.fixed_name_detail);
+    const ly8=v8line(e.fixed_lyric_verdict,e.fixed_lyric_detail);
+    if(nm8||ly8){
+      const note=fv?fv.shared_note||'':'';
+      const nmV7=recSentences(note,['歌名','串歌']);
+      const lyV7=recSentences(note,['歌词']);
+      return {
+        name:nm8||(nmV7.length?nmV7.join('；'):'记录里没有歌名比对结论'),
+        lyric:ly8||(lyV7.length?lyV7.join('；'):'记录里没有歌词结论'),
+        nameSrc:nm8?'v8':(nmV7.length?'v7':'none'),
+        lyricSrc:ly8?'v8':(lyV7.length?'v7':'none')
+      };
+    }
+    if(!fv) return {name:'没有修复版实测记录',lyric:'没有修复版实测记录',nameSrc:'none',lyricSrc:'none'};
     const note=fv.shared_note||'';
     const nm=recSentences(note,['歌名','串歌']);
     const ly=recSentences(note,['歌词']);
     return {
       name:nm.length?nm.join('；'):'记录里没有歌名比对结论',
-      lyric:ly.length?ly.join('；'):'记录里没有歌词结论'
+      lyric:ly.length?ly.join('；'):'记录里没有歌词结论',
+      nameSrc:nm.length?'v7':'none',
+      lyricSrc:ly.length?'v7':'none'
     };
   }
+  const nm8=v8line(e.name_verdict,e.name_detail);
+  const ly8=v8line(e.lyric_verdict,e.lyric_detail);
   const det=e.status_detail||'';
-  if(e.status==='串歌'){
-    const ly=recSentences(det,['歌词']);
-    return {name:'串歌',lyric:ly.length?ly.join('；'):'记录里没有歌词结论'};
-  }
-  const nm=recSentences(det,['歌名','串歌']);
-  const ly=recSentences(det,['歌词']);
+  const nmV7=e.status==='串歌'?['串歌']:recSentences(det,['歌名','串歌']);
+  const lyV7=recSentences(det,['歌词']);
   return {
-    name:nm.length?nm.join('；'):'记录里没有歌名比对结论',
-    lyric:ly.length?ly.join('；'):'记录里没有歌词结论'
+    name:nm8||(nmV7.length?nmV7.join('；'):'记录里没有歌名比对结论'),
+    lyric:ly8||(lyV7.length?lyV7.join('；'):'记录里没有歌词结论'),
+    nameSrc:nm8?'v8':(nmV7.length?'v7':'none'),
+    lyricSrc:ly8?'v8':(lyV7.length?'v7':'none')
   };
+}
+/* 条目是否带 v8 字段（任一即可），用于记录区块抬头和 v8 行标注 */
+function hasV8(e){
+  return !!(e&&(e.name_verdict||e.lyric_verdict||e.fixed_name_verdict||e.fixed_lyric_verdict));
 }
 /* 验整曲结果里附带的“库里记录”区块：原版和修复版分开写（原版串歌、修复版已
  * 修好时两项对照着看）。kind 是本次验的是哪一个（'orig' 或 'fixed'），
  * 本次验的排在前面。纯文本，调用处再统一 esc + 串歌标红。 */
 function recBlock(e,kind){
   if(!e) return ['（找不到这条在库里的记录，显示不了服务器实测记录。）'];
-  const lines=['—— 库里 2026-12-02 服务器实测记录（本次浏览器测不了的部分，标“记录”，不是现测） ——'];
+  const v8=hasV8(e);
+  const v8date=e.songlyric_checked_at||'2026-12-03';
+  const tag=function(src){return src==='v8'?'（记录：'+v8date+' 服务器批量实测）':'';};
+  const lines=[v8
+    ?'—— 库里服务器实测记录（本次浏览器测不了的部分，标“记录”，不是现测；v8 字段为 '+v8date+' 批量实测，v7 字段为 2026-12-02 实测） ——'
+    :'—— 库里 2026-12-02 服务器实测记录（本次浏览器测不了的部分，标“记录”，不是现测） ——'];
   const order=kind==='fixed'?['fixed','orig']:['orig','fixed'];
   order.forEach(function(w){
     if(w==='orig'){
       const r=recNameLyric(e,'orig');
       lines.push('原版记录：'+(e.status||'未测')+'（2026-12-02 实测）');
-      lines.push('原版歌名：'+r.name);
-      lines.push('原版歌词：'+r.lyric);
+      lines.push('原版歌名：'+r.name+tag(r.nameSrc));
+      lines.push('原版歌词：'+r.lyric+tag(r.lyricSrc));
     }else if(e.fixed){
       const fv=e.fixed_verdict;
       if(!fv){
@@ -437,8 +472,8 @@ function recBlock(e,kind){
       }else{
         const r=recNameLyric(e,'fixed');
         lines.push('修复版记录：'+fv.verdict+'（'+(fv.fixed_checked_at||'2026-12-02')+'实测）');
-        lines.push('修复版歌名：'+r.name);
-        lines.push('修复版歌词：'+r.lyric);
+        lines.push('修复版歌名：'+r.name+tag(r.nameSrc));
+        lines.push('修复版歌词：'+r.lyric+tag(r.lyricSrc));
       }
     }
   });
@@ -641,7 +676,7 @@ fetch('data.json').then(r=>r.json()).then(j=>{
 状态说明：整曲=修复版实测是整曲；通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
 修复版实测办法：328 个修复版按链路分组实测（v6 的 208 个沿用代表文件实测结论；v7 新增 120 个：落雪 31 个改用 v9 已验证整曲后端、MusicFree 89 个按单平台/合集模板分组实测），每组取 1 个代表文件真加载真取链，其余逐个沙箱加载检查；只测了 320k 档，没在手机 App 里实机验证。分项“验不了”如实记着：落雪修复版没有歌词接口（歌词验不了）；网易歌名靠 HEAD 大小与整曲锚点完全一致作辅助证据；咪咕歌词测试机地区限制返回空。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
-验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名（修复版点“验整曲（修复版）”，站内 fixes/ 文件同源能取到，歌名尽量现测）；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌（红色标出），歌名验不出来不算真正通过。歌词浏览器里测不了，一律显示库里记录。现测不了的歌名/歌词，显示库里 2026-12-02 服务器实测记录（标“记录”，不是现测）；记录里没有歌名/歌词结论的，如实写没有，不编造。
+验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名（修复版点“验整曲（修复版）”，站内 fixes/ 文件同源能取到，歌名尽量现测）；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌（红色标出），歌名验不出来不算真正通过。歌词浏览器里测不了，一律显示库里记录。现测不了的歌名/歌词，优先显示库里 2026-12-03 服务器批量实测记录（v8 字段，标“记录”），没有 v8 字段的显示 2026-12-02 服务器实测记录（v7 字段）；记录里没有歌名/歌词结论的，如实写没有，不编造。
 更新检测：本站每天 GitHub Actions 自动比对一次上游文件内容（不是实时），文件变了才标“有更新”；点“更新”复制同一条直链，在 App 里重新导入就是最新版——三个 App 都没有静默后台自动升级。没有直链、或直链当时打不开的条目验不了更新；修复版是生成的固定文件，不参与上游检测。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
