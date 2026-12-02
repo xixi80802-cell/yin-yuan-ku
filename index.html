@@ -47,7 +47,10 @@ h1{font-size:calc(22px * var(--zoom));margin:6px 0 2px}
 .badge.不通{background:var(--red-bg);color:var(--red)}
 .badge.未测{background:var(--gray-bg);color:var(--gray)}
 .badge.整曲{background:var(--green-bg);color:var(--green)}
+.badge.串歌{background:var(--red-bg);color:var(--red)}
 .badge.修复版待验证{background:var(--gray-bg);color:var(--gray)}
+/* 串歌红色醒目标出（现测发现或库里记录 status=串歌） */
+.chuan{color:var(--red);font-weight:700;background:var(--red-bg);border-radius:6px;padding:0 4px}
 .linkrow{display:flex;gap:6px;align-items:center;margin:6px 0;word-break:break-all}
 .linkrow a{flex:1;font-size:calc(13px * var(--zoom));color:#2563eb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-color-scheme: dark){.linkrow a{color:#60a5fa}}
@@ -82,7 +85,7 @@ footer{color:var(--muted);font-size:calc(12px * var(--zoom));margin-top:20px;whi
   <h1>茜茜音源库</h1>
   <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · v7 · 数据 2026-12-02 全量实测</p>
   <p class="sub">库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。</p>
-  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
+  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；歌名现测不了的，显示库里 2026-12-02 服务器实测记录（标“记录”，不是现测）；歌词浏览器里测不了，一律显示库里记录；串歌红色标出。修复版也有自己的“验整曲（修复版）”。跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
   <p class="sub">更新怎么算：落雪 / MusicFree / 澜音都没有静默后台自动升级，更新的办法是拿同一条固定直链重新导入——固定直链永远指向作者仓库里的最新文件，重导入就是最新版。本站每天自动比对一次上游文件有没有变（不是实时），变了才在导入链接旁边显示“有更新”+“更新”按钮，点“更新”复制同一条链接、按提示在 App 里重新导入；没有更新的条目什么都不显示。没有直链、或直链当时打不开的条目验不了更新，不会显示“有更新”。修复版是我生成的固定文件，不参与上游检测；原条目有更新也不影响修复版。</p>
   <a class="support-entry" href="#support">🧋 请我喝杯奶茶<small>音源库免费使用 · 随意赞赏，不赏也能正常用</small></a>
   <div class="stats" id="stats"></div>
@@ -174,8 +177,12 @@ async function probe(url,timeoutMs=15000){
  * 验三样：时长（<audio> 读元数据，不播放也不下整首）、大小（接口给的或 Range
  * 读到的 Content-Length）、歌名（接口返回的歌名/歌手，或音频文件头的 ID3/FLAC
  * 标签，Range 只取前 128KB）。歌名对不上 = 串歌；歌名验不出来不算真正通过。
+ * 歌词：浏览器版不测歌词（没有歌词接口可跨域读），歌词一律显示库里记录。
  * 浏览器限制（诚实说明）：接口不给跨域头的（GD、Vkeys）读不到；http 明文后端
  * （念心、长青）在 https 页面打不开；音频 CDN 不给跨域头的读不到标签。
+ * 现测不了的歌名/歌词，显示库里 2026-12-02 服务器实测记录（见 recBlock），
+ * 明确标“记录”，不冒充现测；记录里没有歌名/歌词结论的，如实写没有，不编造。
+ * 串歌无论现测发现还是记录里 status=串歌，都红色标出（见 .chuan）。
  * 完整准确的结论以侧边栏音源库服务器版（2026-12-02 实测）为准。 */
 const ANCHORS={
   wy:{plat:'wy',label:'网易',name:'温柔',singer:'五月天',id:'386538',sec:276,size:10794885},
@@ -367,17 +374,103 @@ const UNTESTABLE=[
   {label:'念心',re:/nxinxz\.com|nianxin/i,note:'http 明文链接，https 页面打不开'},
   {label:'长青',re:/175\.27\.166\.236/,note:'http 明文链接，https 页面打不开'},
 ];
+/* 从一段实测备注里摘出提到指定关键词的分句（按 ；。换行切分），原样引用，不编造 */
+function recSentences(text,keys){
+  return String(text||'').split(/[；。\n]/).map(function(s){return s.trim();})
+    .filter(function(s){return s&&keys.some(function(k){return s.indexOf(k)>=0;});})
+    .map(function(s){
+      /* 只保留关键词所在的分句尾部，去掉前面的无关前缀
+       *（如“整曲（代表文件实测 2026-12-02：酷我 320k …，歌名/歌词对”→“歌名/歌词对”） */
+      let ki=-1;
+      keys.forEach(function(k){const i=s.indexOf(k); if(i>=0&&(ki<0||i<ki)) ki=i;});
+      if(ki>0){
+        let cut=-1;
+        ['，','、','；','：','（','('].forEach(function(sp){const i=s.lastIndexOf(sp,ki-1); if(i>cut) cut=i;});
+        if(cut>=0&&s.length-cut-1>=2) s=s.slice(cut+1).trim();
+      }
+      return s;
+    });
+}
+/* 库里 2026-12-02 服务器实测记录里的歌名/歌词结论（原版或修复版）。
+ * 返回 {name, lyric}：有结论就原样引用记录里的分句，没有就如实写没有。 */
+function recNameLyric(e,which){
+  if(which==='fixed'){
+    const fv=e.fixed_verdict;
+    if(!fv) return {name:'没有修复版实测记录',lyric:'没有修复版实测记录'};
+    const note=fv.shared_note||'';
+    const nm=recSentences(note,['歌名','串歌']);
+    const ly=recSentences(note,['歌词']);
+    return {
+      name:nm.length?nm.join('；'):'记录里没有歌名比对结论',
+      lyric:ly.length?ly.join('；'):'记录里没有歌词结论'
+    };
+  }
+  const det=e.status_detail||'';
+  if(e.status==='串歌'){
+    const ly=recSentences(det,['歌词']);
+    return {name:'串歌',lyric:ly.length?ly.join('；'):'记录里没有歌词结论'};
+  }
+  const nm=recSentences(det,['歌名','串歌']);
+  const ly=recSentences(det,['歌词']);
+  return {
+    name:nm.length?nm.join('；'):'记录里没有歌名比对结论',
+    lyric:ly.length?ly.join('；'):'记录里没有歌词结论'
+  };
+}
+/* 验整曲结果里附带的“库里记录”区块：原版和修复版分开写（原版串歌、修复版已
+ * 修好时两项对照着看）。kind 是本次验的是哪一个（'orig' 或 'fixed'），
+ * 本次验的排在前面。纯文本，调用处再统一 esc + 串歌标红。 */
+function recBlock(e,kind){
+  if(!e) return ['（找不到这条在库里的记录，显示不了服务器实测记录。）'];
+  const lines=['—— 库里 2026-12-02 服务器实测记录（本次浏览器测不了的部分，标“记录”，不是现测） ——'];
+  const order=kind==='fixed'?['fixed','orig']:['orig','fixed'];
+  order.forEach(function(w){
+    if(w==='orig'){
+      const r=recNameLyric(e,'orig');
+      lines.push('原版记录：'+(e.status||'未测')+'（2026-12-02 实测）');
+      lines.push('原版歌名：'+r.name);
+      lines.push('原版歌词：'+r.lyric);
+    }else if(e.fixed){
+      const fv=e.fixed_verdict;
+      if(!fv){
+        lines.push('修复版记录：待验证（没有实测记录）');
+      }else{
+        const r=recNameLyric(e,'fixed');
+        lines.push('修复版记录：'+fv.verdict+'（'+(fv.fixed_checked_at||'2026-12-02')+'实测）');
+        lines.push('修复版歌名：'+r.name);
+        lines.push('修复版歌词：'+r.lyric);
+      }
+    }
+  });
+  return lines;
+}
+/* 浏览器现测的歌名汇总：任一后端 pass 就是对得上；任一 mismatch 就是串歌；
+ * 都没验出来就写现测不了（下面记录里找结论）。 */
+function liveNameLine(results){
+  if(results.some(function(r){return r.res.result==='pass';}))
+    return '歌名（现测）：对得上 ✓（浏览器现测：接口歌名/音频标签与锚点歌《晴天》/《温柔》相符）';
+  if(results.some(function(r){return r.res.result==='mismatch';}))
+    return '歌名（现测）：串歌 ✗（浏览器现测：音频标签歌名与锚点歌不符，不是这首歌）';
+  return '歌名（现测）：现测不了（音频跨域读不到标签/接口没返回），见下面记录';
+}
 async function fetchPluginText(url,timeoutMs){
   const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
   try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,text:await r.text()};}
   catch(e){return {ok:false,reason:'cross-origin'};}
   finally{clearTimeout(t);}
 }
-async function verifyFull(url,name,platforms){
+/* rec: {kind:'orig'|'fixed', entry:data.json 里的那条（可为 null）}。
+ * 修复版测试时 url 是站内 fixes/xxx-fixed.js，浏览器同源能取到，照常现测；
+ * 歌名尽量现测（读音频标签），测不了的同样 fallback 到记录。 */
+async function verifyFull(url,name,platforms,rec){
+  rec=rec||{kind:'orig',entry:null};
+  const e=rec.entry, kind=rec.kind||'orig';
+  const who=kind==='fixed'?'（修复版）':'（原版）';
+  const recLines=recBlock(e,kind);
   if(!url) return '没有文件直链，验不了整曲。';
-  if(/^http:\/\//i.test(url)) return '「'+name+'」\n音源文件是 http 明文链接，https 页面打不开，验不了整曲。';
+  if(/^http:\/\//i.test(url)) return '「'+name+'」验整曲'+who+'\n音源文件是 http 明文链接，https 页面打不开，验不了整曲。\n'+recLines.join('\n');
   const f=await fetchPluginText(url);
-  if(!f.ok) return '「'+name+'」\n取不到音源文件（'+(f.reason==='cross-origin'?'浏览器跨域限制':'链接打不开')+'），验不了整曲。\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
+  if(!f.ok) return '「'+name+'」验整曲'+who+'\n取不到音源文件（'+(f.reason==='cross-origin'?'浏览器跨域限制':'链接打不开')+'），验不了整曲。\n'+recLines.join('\n')+'\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
   const text=f.text;
   const jobs=[], notes=[];
   HOUSES.forEach(function(h){
@@ -387,7 +480,7 @@ async function verifyFull(url,name,platforms){
   });
   UNTESTABLE.forEach(function(u){if(u.re.test(text)) notes.push(u.label+'：测不了（'+u.note+'）');});
   if(!jobs.length){
-    return '「'+name+'」\n这条音源文件里没找到浏览器能验的后端'+(notes.length?'（'+notes.join('；')+'）':'（文件混淆或不是五平台音源）')+'，验不了整曲。\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
+    return '「'+name+'」验整曲'+who+'\n这条音源文件里没找到浏览器能验的后端'+(notes.length?'（'+notes.join('；')+'）':'（文件混淆或不是五平台音源）')+'，验不了整曲。\n'+recLines.join('\n')+'\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
   }
   const results=await Promise.all(jobs.map(function(p){return p.catch(function(){return {house:'?',plat:'',res:{result:'error',line:'测试出错'}};});}));
   const lines=results.map(function(r){return r.res.line+'（'+ANCHORS[r.plat].label+' '+ANCHORS[r.plat].name+'）';});
@@ -400,7 +493,10 @@ async function verifyFull(url,name,platforms){
   let tail='浏览器版只能验上面这些后端；';
   tail+=notes.length?notes.join('；')+'。':'没发现其他已知后端。';
   tail+='\n完整准确的整曲结论以侧边栏音源库服务器版（2026-12-02 实测）为准。';
-  return '「'+name+'」验整曲\n'+lines.join('\n')+'\n'+verdict+'\n'+tail;
+  return '「'+name+'」验整曲'+who+'\n'+lines.join('\n')+'\n'+verdict+'\n'
+    +liveNameLine(results)+'\n'
+    +'歌词（现测）：浏览器测不了（本站浏览器版不测歌词，歌词接口跨域读不到），见下面记录\n'
+    +recLines.join('\n')+'\n'+tail;
 }
 function badge(s){return `<span class="badge ${esc(s)}">${esc(s)}</span>`;}
 function headStatus(e){return e.fixed_verdict?e.fixed_verdict.verdict:(e.fixed?'修复版待验证':e.status);}
@@ -431,6 +527,7 @@ function card(e){
     const rel='fixes/'+encodeURIComponent(e.fixed);
     extra=`<div class="fixed"><b>🔧 修复版</b> <a href="${esc(rel)}" target="_blank" rel="noopener">${esc(e.fixed)}</a>
       <button class="mini" data-copy="${esc(absUrl(rel))}">复制修复版链接</button>
+      <button class="mini" data-fulltest="${esc(rel)}" data-kind="fixed" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲（修复版）</button>
       ${e.fixed_verdict?`<div>修复版实测：<b>${esc(e.fixed_verdict.verdict)}</b>（${esc(e.fixed_verdict.fixed_checked_at||'')}）</div><details><summary>修复版实测证据（分平台）</summary>${fvEvidence(e.fixed_verdict)}</details>`:`<div>修复版待验证</div>`}
       <details><summary>修了什么</summary>${esc(e.fix_note||'')}</details></div>`;
   }else if(e.fix_note){
@@ -440,7 +537,7 @@ function card(e){
   const verified=e.link_verified?' · 直链已验证':'';
   return `<article class="card"><h3>${esc(e.name)}</h3>
     <div class="meta">${badge(headStatus(e))} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
-    ${e.fixed_verdict?`<div style="font-size:calc(12px * var(--zoom));color:var(--muted)">原版：${esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
+    ${e.fixed_verdict?`<div style="font-size:calc(12px * var(--zoom));color:var(--muted)">原版：${e.status==='串歌'?'<span class="chuan">串歌</span>':esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
     ${e.merge_note?`<details><summary>合并说明</summary>${esc(e.merge_note)}${(e.merged_from||[]).map(m=>`<div>${esc(m)}</div>`).join('')}</details>`:''}
     <div>${plats}</div>${direct}${origin}${extra}${detail}</article>`;
 }
@@ -512,9 +609,13 @@ document.addEventListener('click',ev=>{
     const r=$('#result');r.style.display='block';
     r.textContent=`「${ft.dataset.name}」正在验整曲…（取锚点歌验证，可能需要十几秒）`;
     r.scrollIntoView({behavior:'smooth',block:'nearest'});
-    verifyFull(ft.dataset.fulltest,ft.dataset.name,(ft.dataset.platforms||'').split(',').filter(Boolean)).then(txt=>{
-      b.disabled=false;b.textContent='验整曲';
-      r.textContent=txt;
+    const furl=ft.dataset.fulltest;
+    const kind=ft.dataset.kind||'orig';
+    const entry=DATA.find(e=>e.direct_url===furl)||DATA.find(e=>e.fixed&&('fixes/'+encodeURIComponent(e.fixed))===furl)||null;
+    verifyFull(furl,ft.dataset.name,(ft.dataset.platforms||'').split(',').filter(Boolean),{kind:kind,entry:entry}).then(txt=>{
+      b.disabled=false;b.textContent=kind==='fixed'?'验整曲（修复版）':'验整曲';
+      /* 验整曲结果用 HTML 渲染：文本先 esc 防注入，再把“串歌”标红 */
+      r.innerHTML=esc(txt).replace(/串歌/g,'<span class="chuan">串歌</span>');
     });
     return;
   }
@@ -540,7 +641,7 @@ fetch('data.json').then(r=>r.json()).then(j=>{
 状态说明：整曲=修复版实测是整曲；通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
 修复版实测办法：328 个修复版按链路分组实测（v6 的 208 个沿用代表文件实测结论；v7 新增 120 个：落雪 31 个改用 v9 已验证整曲后端、MusicFree 89 个按单平台/合集模板分组实测），每组取 1 个代表文件真加载真取链，其余逐个沙箱加载检查；只测了 320k 档，没在手机 App 里实机验证。分项“验不了”如实记着：落雪修复版没有歌词接口（歌词验不了）；网易歌名靠 HEAD 大小与整曲锚点完全一致作辅助证据；咪咕歌词测试机地区限制返回空。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
-验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌，歌名验不出来不算真正通过。
+验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名（修复版点“验整曲（修复版）”，站内 fixes/ 文件同源能取到，歌名尽量现测）；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌（红色标出），歌名验不出来不算真正通过。歌词浏览器里测不了，一律显示库里记录。现测不了的歌名/歌词，显示库里 2026-12-02 服务器实测记录（标“记录”，不是现测）；记录里没有歌名/歌词结论的，如实写没有，不编造。
 更新检测：本站每天 GitHub Actions 自动比对一次上游文件内容（不是实时），文件变了才标“有更新”；点“更新”复制同一条直链，在 App 里重新导入就是最新版——三个 App 都没有静默后台自动升级。没有直链、或直链当时打不开的条目验不了更新；修复版是生成的固定文件，不参与上游检测。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
