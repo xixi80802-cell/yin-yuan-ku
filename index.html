@@ -6,7 +6,8 @@
 <title>茜茜音源库</title>
 <style>
 :root{
-  --bg:#f6f7f9; --card:#fff; --ink:#1c1e21; --muted:#6b7280; --line:#e5e7eb;
+  --bg:#f6f7f9;
+  --zoom:1; --card:#fff; --ink:#1c1e21; --muted:#6b7280; --line:#e5e7eb;
   --green:#15803d; --green-bg:#dcfce7; --orange:#b45309; --orange-bg:#ffedd5;
   --red:#b91c1c; --red-bg:#fee2e2; --gray:#6b7280; --gray-bg:#f3f4f6;
   --accent:#16a34a; --accent-ink:#fff; --btn:#f3f4f6;
@@ -19,28 +20,28 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
 .wrap{max-width:860px;margin:0 auto;padding:14px 14px 40px}
-h1{font-size:22px;margin:6px 0 2px}
-.sub{color:var(--muted);font-size:13px;margin:0 0 10px}
+h1{font-size:calc(22px * var(--zoom));margin:6px 0 2px}
+.sub{color:var(--muted);font-size:calc(13px * var(--zoom));margin:0 0 10px}
 .support-entry{display:block;text-align:center;background:var(--accent);color:var(--accent-ink);
-  font-weight:700;border-radius:12px;padding:12px;margin:12px 0 4px;text-decoration:none;font-size:16px}
-.support-entry small{display:block;font-weight:400;font-size:12px;opacity:.9}
+  font-weight:700;border-radius:12px;padding:12px;margin:12px 0 4px;text-decoration:none;font-size:calc(16px * var(--zoom))}
+.support-entry small{display:block;font-weight:400;font-size:calc(12px * var(--zoom));opacity:.9}
 .stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:calc(13px * var(--zoom))}
 .controls{position:sticky;top:0;background:var(--bg);padding:8px 0 10px;z-index:5}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.tab{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer}
+.tab{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:calc(14px * var(--zoom));cursor:pointer}
 .tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
-.row input[type=search]{flex:1;min-width:160px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px}
-.row select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
-.btn{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+.row input[type=search]{flex:1;min-width:160px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:calc(15px * var(--zoom))}
+.row select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:calc(14px * var(--zoom))}
+.btn{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:10px;padding:9px 14px;font-size:calc(14px * var(--zoom));cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
-.result{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px;display:none;white-space:pre-wrap;word-break:break-all}
+.result{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:calc(14px * var(--zoom));display:none;white-space:pre-wrap;word-break:break-all}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
-.card h3{margin:0 0 4px;font-size:16px;word-break:break-all}
-.meta{color:var(--muted);font-size:13px;margin:2px 0}
-.plat{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12px;margin:0 3px 3px 0}
-.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700}
+.card h3{margin:0 0 4px;font-size:calc(16px * var(--zoom));word-break:break-all}
+.meta{color:var(--muted);font-size:calc(13px * var(--zoom));margin:2px 0}
+.plat{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:calc(12px * var(--zoom));margin:0 3px 3px 0}
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:calc(13px * var(--zoom));font-weight:700}
 .badge.通{background:var(--green-bg);color:var(--green)}
 .badge.试听{background:var(--orange-bg);color:var(--orange)}
 .badge.不通{background:var(--red-bg);color:var(--red)}
@@ -48,26 +49,32 @@ h1{font-size:22px;margin:6px 0 2px}
 .badge.整曲{background:var(--green-bg);color:var(--green)}
 .badge.修复版待验证{background:var(--gray-bg);color:var(--gray)}
 .linkrow{display:flex;gap:6px;align-items:center;margin:6px 0;word-break:break-all}
-.linkrow a{flex:1;font-size:13px;color:#2563eb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linkrow a{flex:1;font-size:calc(13px * var(--zoom));color:#2563eb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-color-scheme: dark){.linkrow a{color:#60a5fa}}
-.mini{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
-.upd-tag{display:inline-block;background:var(--orange-bg);color:var(--orange);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.mini{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:calc(13px * var(--zoom));cursor:pointer;white-space:nowrap}
+.upd-tag{display:inline-block;background:var(--orange-bg);color:var(--orange);border-radius:999px;padding:1px 10px;font-size:calc(13px * var(--zoom));font-weight:700;white-space:nowrap}
 .mini.update{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
-.fixed{border:1px dashed var(--accent);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
+.fixed{border:1px dashed var(--accent);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:calc(13px * var(--zoom))}
 .fixed b{color:var(--green)}
-.unfix{border:1px dashed var(--red);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
+.unfix{border:1px dashed var(--red);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:calc(13px * var(--zoom))}
 .unfix b{color:var(--red)}
-details{font-size:13px;color:var(--muted);margin-top:6px}
+details{font-size:calc(13px * var(--zoom));color:var(--muted);margin-top:6px}
 details summary{cursor:pointer;color:var(--ink)}
-.more{display:block;width:100%;padding:12px;margin:14px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:15px;cursor:pointer}
+.more{display:block;width:100%;padding:12px;margin:14px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:calc(15px * var(--zoom));cursor:pointer}
 #support{scroll-margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;text-align:center;margin-top:26px}
 #support img{width:240px;max-width:72vw;border-radius:8px}
-#support p{margin:8px 0;color:var(--muted);font-size:14px}
-footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
+#support p{margin:8px 0;color:var(--muted);font-size:calc(14px * var(--zoom))}
+footer{color:var(--muted);font-size:calc(12px * var(--zoom));margin-top:20px;white-space:pre-wrap}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;
-  padding:9px 18px;border-radius:999px;font-size:14px;display:none;z-index:99}
-#toTop{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:98}
+  padding:9px 18px;border-radius:999px;font-size:calc(14px * var(--zoom));display:none;z-index:99}
+#toTop{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--accent);color:#fff;font-size:calc(22px * var(--zoom));line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:98}
 #toTop.show{display:block}
+
+/* 字号放大缩小控件：固定在左下角，避开右下角的回到顶部按钮 */
+#zoomCtl{position:fixed;left:16px;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:98}
+#zoomCtl button{min-width:44px;height:44px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:999px;font-size:17px;font-weight:700;cursor:pointer;padding:0 10px}
+#zoomCtl button:active{background:var(--accent);color:#fff}
+#zoomCtl #zoomLabel{min-width:54px;text-align:center;font-size:15px;font-weight:700}
 </style>
 </head>
 <body>
@@ -102,7 +109,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
   <button class="more" id="moreBtn" style="display:none">再显示更多</button>
 
   <section id="support">
-    <h2 style="margin:0 0 6px;font-size:18px">🧋 请我喝杯奶茶</h2>
+    <h2 style="margin:0 0 6px;font-size:calc(18px * var(--zoom))">🧋 请我喝杯奶茶</h2>
     <a href="assets/zanshangma.png" target="_blank" rel="noopener"><img src="assets/zanshangma.png" alt="赞赏码"></a>
     <p>音源库免费使用，收集、测试、修链接都是我一个人维护。如果你觉得它有用，可以请我喝杯奶茶，随意就好，不赏也能正常用。</p>
     <p>微信扫一扫，金额随意。</p>
@@ -112,6 +119,13 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
 </div>
 <div id="toast"></div>
 <button id="toTop" type="button" aria-label="回到顶部" title="回到顶部">↑</button>
+<div id="zoomCtl" role="group" aria-label="页面字号放大缩小">
+  <button type="button" id="zoomOut" aria-label="缩小字号">A-</button>
+  <span id="zoomLabel">100%</span>
+  <button type="button" id="zoomIn" aria-label="放大字号">A+</button>
+  <button type="button" id="zoomReset">恢复</button>
+</div>
+
 <script>
 let DATA=[], META={};
 const ZONES=[['all','全部'],['lx','落雪'],['musicfree','MusicFree'],['cerumusic','澜音']];
@@ -121,6 +135,21 @@ const $=s=>document.querySelector(s);
 const toTopBtn=$('#toTop');
 addEventListener('scroll',()=>{toTopBtn.classList.toggle('show',scrollY>400);},{passive:true});
 toTopBtn.addEventListener('click',()=>{scrollTo({top:0,behavior:'smooth'});});
+/* ===== 字号放大缩小：A- / A+ 按档位缩放全站字号，恢复回 100% ===== */
+const ZOOM_STEPS=[80,90,100,110,125,150,175,200];
+let zoomIdx=2;
+try{const saved=parseInt(localStorage.getItem('yyk-zoom')||'100',10);const i=ZOOM_STEPS.indexOf(saved);if(i>=0)zoomIdx=i;}catch(e){}
+function applyZoom(){
+  const pct=ZOOM_STEPS[zoomIdx];
+  document.documentElement.style.setProperty('--zoom',String(pct/100));
+  const lab=document.querySelector('#zoomLabel'); if(lab) lab.textContent=pct+'%';
+  try{localStorage.setItem('yyk-zoom',String(pct));}catch(e){}
+}
+document.querySelector('#zoomOut').addEventListener('click',()=>{if(zoomIdx>0){zoomIdx--;applyZoom();}});
+document.querySelector('#zoomIn').addEventListener('click',()=>{if(zoomIdx<ZOOM_STEPS.length-1){zoomIdx++;applyZoom();}});
+document.querySelector('#zoomReset').addEventListener('click',()=>{zoomIdx=2;applyZoom();toast('已恢复默认字号');});
+applyZoom();
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',1600);}
 async function copyText(t,btn){
@@ -393,7 +422,7 @@ function card(e){
        <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
        <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
        <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button>${e.has_update?`<span class="upd-tag">有更新</span><button class="mini update" data-update="${esc(e.direct_url)}" data-zone="${esc(e.zone)}" data-name="${esc(e.name)}" data-detected="${esc(e.update_detected_at||'')}">更新</button>`:''}</div>`
-    : `<div class="linkrow"><span style="color:var(--muted);font-size:13px">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
+    : `<div class="linkrow"><span style="color:var(--muted);font-size:calc(13px * var(--zoom))">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
   const origin=e.origin_url
     ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
        <button class="mini" data-copy="${esc(e.origin_url)}">复制出处</button></div>` : '';
@@ -411,7 +440,7 @@ function card(e){
   const verified=e.link_verified?' · 直链已验证':'';
   return `<article class="card"><h3>${esc(e.name)}</h3>
     <div class="meta">${badge(headStatus(e))} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
-    ${e.fixed_verdict?`<div style="font-size:12px;color:var(--muted)">原版：${esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
+    ${e.fixed_verdict?`<div style="font-size:calc(12px * var(--zoom));color:var(--muted)">原版：${esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
     ${e.merge_note?`<details><summary>合并说明</summary>${esc(e.merge_note)}${(e.merged_from||[]).map(m=>`<div>${esc(m)}</div>`).join('')}</details>`:''}
     <div>${plats}</div>${direct}${origin}${extra}${detail}</article>`;
 }
