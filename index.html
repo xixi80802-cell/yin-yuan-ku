@@ -45,6 +45,8 @@ h1{font-size:22px;margin:6px 0 2px}
 .badge.试听{background:var(--orange-bg);color:var(--orange)}
 .badge.不通{background:var(--red-bg);color:var(--red)}
 .badge.未测{background:var(--gray-bg);color:var(--gray)}
+.badge.整曲{background:var(--green-bg);color:var(--green)}
+.badge.修复版待验证{background:var(--gray-bg);color:var(--gray)}
 .linkrow{display:flex;gap:6px;align-items:center;margin:6px 0;word-break:break-all}
 .linkrow a{flex:1;font-size:13px;color:#2563eb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-color-scheme: dark){.linkrow a{color:#60a5fa}}
@@ -64,14 +66,14 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
   padding:9px 18px;border-radius:999px;font-size:14px;display:none;z-index:99}
 #toTop{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--accent);color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:98}
 #toTop.show{display:block}
-.testres{margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;white-space:pre-wrap;word-break:break-all;display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>茜茜音源库</h1>
   <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · 数据 2026-12-02 全量实测</p>
-  <p class="sub">每条下面点“开始测试”：就地测链接通不通、能不能放整曲、歌名歌词对不对得上，不用复制到别处；跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
+  <p class="sub">库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。</p>
+  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
   <a class="support-entry" href="#support">🧋 请我喝杯奶茶<small>音源库免费使用 · 随意赞赏，不赏也能正常用</small></a>
   <div class="stats" id="stats"></div>
 
@@ -82,6 +84,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
       <select id="status" aria-label="状态筛选">
         <option value="all">全部状态</option>
         <option value="通">通</option>
+        <option value="整曲">整曲（修复版实测）</option>
         <option value="试听">试听</option>
         <option value="不通">不通</option>
         <option value="未测">未测</option>
@@ -136,11 +139,9 @@ async function probe(url,timeoutMs=15000){
 /* ===== 浏览器版验整曲 =====
  * 办法（和本地实测同一套锚点歌）：网易 温柔 386538、QQ/酷我/酷狗/咪咕 晴天，
  * 320k 整曲约 10.8MB、时长约 259-276 秒；100-900KB 或 11/30 秒就是试听。
- * 验四样：时长（<audio> 读元数据，不播放也不下整首）、大小（接口给的或 Range
+ * 验三样：时长（<audio> 读元数据，不播放也不下整首）、大小（接口给的或 Range
  * 读到的 Content-Length）、歌名（接口返回的歌名/歌手，或音频文件头的 ID3/FLAC
- * 标签，Range 只取前 128KB）、歌词（官方歌词接口现取，用 [ti:] 标题或首句
- * 特征行比对：温柔“走在风中”，晴天“故事的小黄花”）。歌名或歌词对不上 = 串歌；
- * 歌名验不出来不算真正通过；歌词接口不让跨域读的标验不了。
+ * 标签，Range 只取前 128KB）。歌名对不上 = 串歌；歌名验不出来不算真正通过。
  * 浏览器限制（诚实说明）：接口不给跨域头的（GD、Vkeys）读不到；http 明文后端
  * （念心、长青）在 https 页面打不开；音频 CDN 不给跨域头的读不到标签。
  * 完整准确的结论以侧边栏音源库服务器版（2026-12-02 实测）为准。 */
@@ -334,86 +335,6 @@ const UNTESTABLE=[
   {label:'念心',re:/nxinxz\.com|nianxin/i,note:'http 明文链接，https 页面打不开'},
   {label:'长青',re:/175\.27\.166\.236/,note:'http 明文链接，https 页面打不开'},
 ];
-/* ===== 浏览器版歌词比对 =====
- * 每首锚点歌取官方歌词接口现取（和 MusicFree v1.1.0 同一套接口，2026-12-01
- * 服务器实测通），用歌词里的 [ti:] 标题或首句特征行比对：温柔“走在风中”，
- * 晴天“故事的小黄花”。2026-12-02 curl 实测：网易/QQ/酷狗歌词接口有歌词但不给
- * 跨域头，浏览器读不到；酷我接口给跨域头但常回 301“音乐查询失败”（手机国内
- * IP 可能通）；咪咕歌词文件本身不给跨域头。读不到就标验不了，不瞎报。 */
-const LYRIC_FP={wy:['走在风中'],tx:['故事的小黄花'],kw:['故事的小黄花'],kg:['故事的小黄花'],mg:['故事的小黄花']};
-async function fetchText(url,timeoutMs){
-  const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
-  try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,text:await r.text()};}
-  catch(e){return {ok:false,reason:'cross-origin'};}
-  finally{clearTimeout(t);}
-}
-function b64dec(s){
-  try{return new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));}
-  catch(e){return '';}
-}
-async function fetchLyric(A){
-  try{
-    if(A.plat==='wy'){
-      const j=await fetchJson('https://music.163.com/api/song/lyric?id='+encodeURIComponent(A.id)+'&lv=-1&kv=-1&tv=-1');
-      if(!j.ok) return {ok:false,reason:j.reason};
-      const l=(j.body&&j.body.lrc&&j.body.lrc.lyric)||'';
-      return l?{ok:true,lrc:l}:{ok:false,reason:'empty'};
-    }
-    if(A.plat==='tx'){
-      const t=await fetchText('https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid='+encodeURIComponent(A.id)+'&g_tk=5381&loginUin=0&hostUin=0&format=jsonp&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&nobase64=0&callback=MusicJsonCallback');
-      if(!t.ok) return {ok:false,reason:t.reason};
-      const m=/MusicJsonCallback\(([\s\S]*)\)\s*;?\s*$/.exec(t.text.trim());
-      let d=null; try{d=JSON.parse(m?m[1]:t.text);}catch(e){}
-      const l=d&&d.lyric?b64dec(d.lyric):'';
-      return l?{ok:true,lrc:l}:{ok:false,reason:'empty'};
-    }
-    if(A.plat==='kw'){
-      const j=await fetchJson('https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId='+encodeURIComponent(A.id)+'&httpStatus=1');
-      if(!j.ok) return {ok:false,reason:j.reason};
-      const d=j.body&&j.body.data;
-      if(!d||j.body.status===301) return {ok:false,reason:'api-fail'};
-      let l='';
-      if(Array.isArray(d.lrclist)&&d.lrclist.length) l=d.lrclist.map(function(x){return x.lineLyric||'';}).join('\n');
-      else if(typeof d.lrc==='string') l=d.lrc;
-      return l?{ok:true,lrc:l}:{ok:false,reason:'empty'};
-    }
-    if(A.plat==='kg'){
-      const t=await fetchText('https://m.kugou.com/app/i/krc.php?cmd=100&hash='+encodeURIComponent(A.id)+'&timelength=259000');
-      if(!t.ok) return {ok:false,reason:t.reason};
-      const txt=t.text||'';
-      if(/^\s*\[/.test(txt)&&/\[00:/.test(txt)) return {ok:true,lrc:txt};
-      return {ok:false,reason:'empty'};
-    }
-    if(A.plat==='mg'){
-      const j=await fetchJson('https://oiapi.net/api/MiGu_Music?msg='+encodeURIComponent(A.name)+'&n=1&type=json');
-      if(!j.ok) return {ok:false,reason:j.reason};
-      const lu=j.body&&j.body.data&&j.body.data.lrcUrl;
-      if(!lu) return {ok:false,reason:'empty'};
-      const t=await fetchText(lu);
-      if(!t.ok) return {ok:false,reason:t.reason};
-      return (t.text&&t.text.trim())?{ok:true,lrc:t.text}:{ok:false,reason:'empty'};
-    }
-  }catch(e){return {ok:false,reason:'error'};}
-  return {ok:false,reason:'error'};
-}
-function compareLyric(lrc,A){
-  const m=/\[ti:\s*([^\]\r\n]+)\]/.exec(lrc);
-  if(m&&m[1]){
-    const ti=normName(m[1]), want=normName(A.name);
-    if(!(ti.indexOf(want)>=0||want.indexOf(ti)>=0)) return {res:'mismatch',note:'歌词标题是“'+m[1].trim()+'”'};
-    return {res:'match',note:'歌词标题“'+m[1].trim()+'”对得上'};
-  }
-  const fps=LYRIC_FP[A.plat]||[];
-  for(let i=0;i<fps.length;i++){if(lrc.indexOf(fps[i])>=0) return {res:'match',note:'歌词里有“'+fps[i]+'”对得上'};}
-  return {res:'unknown',note:'歌词有内容但对不上特征，无法确认'};
-}
-function lyricWhy(reason){
-  if(reason==='cross-origin') return '接口不允许浏览器跨域读取';
-  if(reason==='api-fail') return '接口返回查询失败（手机国内 IP 可能通）';
-  if(reason==='empty') return '接口没返回歌词';
-  if(/^http/.test(reason||'')) return '接口返回 '+reason;
-  return '没取到';
-}
 async function fetchPluginText(url,timeoutMs){
   const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
   try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,text:await r.text()};}
@@ -436,44 +357,39 @@ async function verifyFull(url,name,platforms){
   if(!jobs.length){
     return '「'+name+'」\n这条音源文件里没找到浏览器能验的后端'+(notes.length?'（'+notes.join('；')+'）':'（文件混淆或不是五平台音源）')+'，验不了整曲。\n完整准确的结论以侧边栏音源库 2026-12-02 服务器实测为准。';
   }
-  const lyricPlats=(platforms||[]).filter(function(p){return !!ANCHORS[p];});
-  const lyricJobs=lyricPlats.map(function(p){
-    return fetchLyric(ANCHORS[p]).then(function(r){return {plat:p,res:r};}).catch(function(){return {plat:p,res:{ok:false,reason:'error'}};});
-  });
   const results=await Promise.all(jobs.map(function(p){return p.catch(function(){return {house:'?',plat:'',res:{result:'error',line:'测试出错'}};});}));
-  const lres=await Promise.all(lyricJobs);
   const lines=results.map(function(r){return r.res.line+'（'+ANCHORS[r.plat].label+' '+ANCHORS[r.plat].name+'）';});
-  let lyricBad=false;
-  lres.forEach(function(x){
-    const A=ANCHORS[x.plat];
-    if(!x.res.ok){lines.push('歌词（'+A.label+' '+A.name+'）：验不了（'+lyricWhy(x.res.reason)+'）');return;}
-    const c=compareLyric(x.res.lrc,A);
-    if(c.res==='match') lines.push('歌词（'+A.label+' '+A.name+'）：对得上 ✓（'+c.note+'）');
-    else if(c.res==='mismatch'){lyricBad=true;lines.push('歌词（'+A.label+' '+A.name+'）：对不上 ✗ '+c.note);}
-    else lines.push('歌词（'+A.label+' '+A.name+'）：无法确认（'+c.note+'）');
-  });
   let verdict;
-  const hasPass=results.some(function(r){return r.res.result==='pass';});
-  if(hasPass&&lyricBad) verdict='结论：整曲，但歌词对不上 ✗（疑似不是这首歌）';
-  else if(hasPass) verdict='结论：整曲 ✓ 歌名相符（真正通过）';
-  else if(results.some(function(r){return r.res.result==='mismatch';})||lyricBad) verdict='结论：串歌 ✗（歌名或歌词对不上，不是这首歌）';
+  if(results.some(function(r){return r.res.result==='pass';})) verdict='结论：整曲 ✓ 歌名相符（真正通过）';
+  else if(results.some(function(r){return r.res.result==='mismatch';})) verdict='结论：串歌 ✗（歌名对不上，不是这首歌）';
   else if(results.some(function(r){return r.res.result==='full-noname';})) verdict='结论：整曲，但歌名未验出——不算真正通过（音频跨域读不到标签）';
   else if(results.some(function(r){return r.res.result==='trial';})) verdict='结论：只有试听，没有整曲';
   else verdict='结论：这次没验出来（接口没返回或音频打不开）';
   let tail='浏览器版只能验上面这些后端；';
   tail+=notes.length?notes.join('；')+'。':'没发现其他已知后端。';
-  tail+='\n歌词：只验酷我接口（跨域允许，但常返回查询失败）；网易/QQ/酷狗/咪咕歌词接口不允许浏览器跨域读取，验不了。';
   tail+='\n完整准确的整曲结论以侧边栏音源库服务器版（2026-12-02 实测）为准。';
   return '「'+name+'」验整曲\n'+lines.join('\n')+'\n'+verdict+'\n'+tail;
 }
 function badge(s){return `<span class="badge ${esc(s)}">${esc(s)}</span>`;}
+function headStatus(e){return e.fixed_verdict?e.fixed_verdict.verdict:(e.fixed?'修复版待验证':e.status);}
+function fvEvidence(fv){
+  const order=['wy','tx','kw','kg','mg'];
+  const rows=order.filter(p=>fv.platforms&&fv.platforms[p]).map(p=>{
+    const v=fv.platforms[p];
+    const item=(k,label)=>v[k]?`<div>${label}：${esc(v[k].v||'')}${v[k].note?'（'+esc(v[k].note)+'）':''}</div>`:'';
+    return `<div style="margin:6px 0"><b>${esc(PLAT[p]||p)}</b>${item('reach','通不通')}${item('size','大小')}${item('name','歌名')}${item('lyric','歌词')}</div>`;
+  }).join('');
+  const shared=fv.shared_note?`<div>${esc(fv.shared_note)}</div>`:'';
+  const rep=fv.representative_file?`<div>代表文件：${esc(fv.representative_file)}</div>`:'';
+  return shared+rep+rows;
+}
 function card(e){
   const plats=(e.platforms||[]).map(p=>`<span class="plat">${esc(PLAT[p]||p)}</span>`).join('');
   const direct=e.direct_url
     ? `<div class="linkrow"><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
        <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
        <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
-       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">开始测试</button></div>`
+       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button></div>`
     : `<div class="linkrow"><span style="color:var(--muted);font-size:13px">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
   const origin=e.origin_url
     ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
@@ -483,7 +399,7 @@ function card(e){
     const rel='fixes/'+encodeURIComponent(e.fixed);
     extra=`<div class="fixed"><b>🔧 修复版</b> <a href="${esc(rel)}" target="_blank" rel="noopener">${esc(e.fixed)}</a>
       <button class="mini" data-copy="${esc(absUrl(rel))}">复制修复版链接</button>
-      <button class="mini" data-fulltest="${esc(absUrl(rel))}" data-name="${esc(e.name+'（修复版）')}" data-platforms="${esc((e.platforms||[]).join(','))}">开始测试</button>
+      ${e.fixed_verdict?`<div>修复版实测：<b>${esc(e.fixed_verdict.verdict)}</b>（${esc(e.fixed_verdict.fixed_checked_at||'')}）</div><details><summary>修复版实测证据（分平台）</summary>${fvEvidence(e.fixed_verdict)}</details>`:`<div>修复版待验证</div>`}
       <details><summary>修了什么</summary>${esc(e.fix_note||'')}</details></div>`;
   }else if(e.fix_note){
     extra=`<div class="unfix"><b>修不了</b><details open><summary>原因</summary>${esc(e.fix_note)}</details></div>`;
@@ -491,8 +407,10 @@ function card(e){
   const detail=e.status_detail?`<details><summary>实测备注</summary>${esc(e.status_detail)}</details>`:'';
   const verified=e.link_verified?' · 直链已验证':'';
   return `<article class="card"><h3>${esc(e.name)}</h3>
-    <div class="meta">${badge(e.status)} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
-    <div>${plats}</div>${direct}${origin}${extra}${detail}<div class="testres"></div></article>`;
+    <div class="meta">${badge(headStatus(e))} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
+    ${e.fixed_verdict?`<div style="font-size:12px;color:var(--muted)">原版：${esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
+    ${e.merge_note?`<details><summary>合并说明</summary>${esc(e.merge_note)}${(e.merged_from||[]).map(m=>`<div>${esc(m)}</div>`).join('')}</details>`:''}
+    <div>${plats}</div>${direct}${origin}${extra}${detail}</article>`;
 }
 function filtered(){
   const needle=q.trim().toLowerCase();
@@ -500,9 +418,9 @@ function filtered(){
     if(zone!=='all'&&e.zone!==zone)return false;
     if(status==='fixed'&&!e.fixed)return false;
     if(status==='unfixable'&&!(e.fix_note&&!e.fixed))return false;
-    if(status!=='all'&&status!=='fixed'&&status!=='unfixable'&&e.status!==status)return false;
+    if(status!=='all'&&status!=='fixed'&&status!=='unfixable'&&headStatus(e)!==status)return false;
     if(needle){
-      const hay=[e.name,e.author,e.format,e.direct_url,e.origin_url,e.fix_note,e.status_detail,(e.platforms||[]).join(' ')].join(' ').toLowerCase();
+      const hay=[e.name,e.author,e.format,e.direct_url,e.origin_url,e.fix_note,e.status_detail,e.merge_note||'',(e.fixed_verdict?e.fixed_verdict.verdict:''),(e.platforms||[]).join(' ')].join(' ').toLowerCase();
       if(!hay.includes(needle))return false;
     }
     return true;
@@ -523,9 +441,9 @@ function renderTabs(){
   }).join('');
 }
 function renderStats(){
-  const c=s=>DATA.filter(e=>e.status===s).length;
+  const c=s=>DATA.filter(e=>headStatus(e)===s).length;
   $('#stats').innerHTML=[
-    `共 ${DATA.length} 条`,`通 ${c('通')}`,`试听 ${c('试听')}`,`不通 ${c('不通')}`,`未测 ${c('未测')}`,
+    `共 ${DATA.length} 条`,`修复版实测整曲 ${c('整曲')}`,`通 ${c('通')}`,`试听 ${c('试听')}`,`不通 ${c('不通')}`,`未测 ${c('未测')}`,
     `有修复版 ${DATA.filter(e=>e.fixed).length} 条`,`修不了 ${DATA.filter(e=>e.fix_note&&!e.fixed).length} 条`
   ].map(t=>`<span class="chip">${esc(t)}</span>`).join('');
 }
@@ -547,14 +465,13 @@ document.addEventListener('click',ev=>{
   }
   const ft=ev.target.closest('[data-fulltest]');
   if(ft){
-    const b=ft;b.disabled=true;b.textContent='测试中…';
-    const cardEl=ft.closest('.card');
-    const box=cardEl?cardEl.querySelector('.testres'):null;
-    const show=function(t){if(box){box.style.display='block';box.textContent=t;}};
-    show('「'+ft.dataset.name+'」正在测试…（取锚点歌验证通不通、整曲、歌名歌词，可能需要十几秒）');
+    const b=ft;b.disabled=true;b.textContent='验中…';
+    const r=$('#result');r.style.display='block';
+    r.textContent=`「${ft.dataset.name}」正在验整曲…（取锚点歌验证，可能需要十几秒）`;
+    r.scrollIntoView({behavior:'smooth',block:'nearest'});
     verifyFull(ft.dataset.fulltest,ft.dataset.name,(ft.dataset.platforms||'').split(',').filter(Boolean)).then(txt=>{
-      b.disabled=false;b.textContent='开始测试';
-      show(txt);
+      b.disabled=false;b.textContent='验整曲';
+      r.textContent=txt;
     });
     return;
   }
@@ -575,10 +492,12 @@ fetch('data.json').then(r=>r.json()).then(j=>{
   META=j.meta;DATA=j.entries;
   renderTabs();renderStats();render();
   $('#foot').textContent=
-`数据：${META.generated} 全量实测（${META.note||''}）
-状态说明：通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
+`数据：${META.generated} 目录 ${META.version||''}（${META.total||DATA.length} 条）${META.note||''}
+库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。
+状态说明：整曲=修复版实测是整曲；通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
+修复版实测办法：210 个修复版按 7 条链路分组实测，每组取 1 个代表文件真加载真取链，其余逐个沙箱加载检查；只测了 320k 档，没在手机 App 里实机验证。分项“验不了”如实记着：落雪修复版没有歌词接口（歌词验不了）；网易歌名靠 HEAD 大小与整曲锚点完全一致作辅助证据；咪咕歌词测试机地区限制返回空。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
-开始测试：点每条下面的“开始测试”，在那条下面就地出结果：链接通不通、时长、大小、歌名、歌词；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名或歌词对不上就是串歌，歌名验不出来不算真正通过。歌词只验酷我接口（跨域允许，但常返回查询失败），网易/QQ/酷狗/咪咕歌词接口不允许浏览器跨域读取，验不了。
+验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌，歌名验不出来不算真正通过。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
 </script>
