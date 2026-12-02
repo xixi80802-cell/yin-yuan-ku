@@ -51,6 +51,8 @@ h1{font-size:22px;margin:6px 0 2px}
 .linkrow a{flex:1;font-size:13px;color:#2563eb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-color-scheme: dark){.linkrow a{color:#60a5fa}}
 .mini{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
+.upd-tag{display:inline-block;background:var(--orange-bg);color:var(--orange);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.mini.update{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .fixed{border:1px dashed var(--accent);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
 .fixed b{color:var(--green)}
 .unfix{border:1px dashed var(--red);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
@@ -74,6 +76,7 @@ footer{color:var(--muted);font-size:12px;margin-top:20px;white-space:pre-wrap}
   <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · v7 · 数据 2026-12-02 全量实测</p>
   <p class="sub">库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。</p>
   <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
+  <p class="sub">更新怎么算：落雪 / MusicFree / 澜音都没有静默后台自动升级，更新的办法是拿同一条固定直链重新导入——固定直链永远指向作者仓库里的最新文件，重导入就是最新版。本站每天自动比对一次上游文件有没有变（不是实时），变了才在导入链接旁边显示“有更新”+“更新”按钮，点“更新”复制同一条链接、按提示在 App 里重新导入；没有更新的条目什么都不显示。没有直链、或直链当时打不开的条目验不了更新，不会显示“有更新”。修复版是我生成的固定文件，不参与上游检测；原条目有更新也不影响修复版。</p>
   <a class="support-entry" href="#support">🧋 请我喝杯奶茶<small>音源库免费使用 · 随意赞赏，不赏也能正常用</small></a>
   <div class="stats" id="stats"></div>
 
@@ -389,7 +392,7 @@ function card(e){
     ? `<div class="linkrow"><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
        <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
        <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
-       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button></div>`
+       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button>${e.has_update?`<span class="upd-tag">有更新</span><button class="mini update" data-update="${esc(e.direct_url)}" data-zone="${esc(e.zone)}" data-name="${esc(e.name)}" data-detected="${esc(e.update_detected_at||'')}">更新</button>`:''}</div>`
     : `<div class="linkrow"><span style="color:var(--muted);font-size:13px">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
   const origin=e.origin_url
     ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
@@ -452,6 +455,17 @@ document.addEventListener('click',ev=>{
   if(z){zone=z.dataset.zone;shown=60;renderTabs();render();return;}
   const cp=ev.target.closest('[data-copy]');
   if(cp){copyText(cp.dataset.copy);return;}
+  const up=ev.target.closest('[data-update]');
+  if(up){
+    copyText(up.dataset.update);
+    const steps={lx:'落雪：打开落雪 → 设置 → 音源 → 导入音源（在线导入），粘贴刚复制的链接，重新导入一次。',
+      musicfree:'MusicFree：打开插件管理 → 从网络安装，粘贴刚复制的链接，重新安装一次。',
+      cerumusic:'澜音：按澜音导入音源的方式，用刚复制的同一条链接重新导入一次。'}[up.dataset.zone]||'在 App 里用刚复制的同一条链接重新导入一次。';
+    const r=$('#result');r.style.display='block';
+    r.textContent=`「${up.dataset.name}」有更新${up.dataset.detected?`（${up.dataset.detected} 检测到上游文件变了）`:''}\n已复制同一条链接 ✓\n${steps}\n落雪 / MusicFree / 澜音都没有静默后台自动升级；重导入同一条链接就是最新版，因为这条固定直链永远指向作者仓库里的最新文件。检测每天自动跑一次，不是实时。修复版是我生成的固定文件，不参与上游检测，原条目有更新也不影响修复版。`;
+    r.scrollIntoView({behavior:'smooth',block:'nearest'});
+    return;
+  }
   const ts=ev.target.closest('[data-test]');
   if(ts){
     const b=ts;b.disabled=true;b.textContent='测中…';
@@ -498,6 +512,7 @@ fetch('data.json').then(r=>r.json()).then(j=>{
 修复版实测办法：328 个修复版按链路分组实测（v6 的 208 个沿用代表文件实测结论；v7 新增 120 个：落雪 31 个改用 v9 已验证整曲后端、MusicFree 89 个按单平台/合集模板分组实测），每组取 1 个代表文件真加载真取链，其余逐个沙箱加载检查；只测了 320k 档，没在手机 App 里实机验证。分项“验不了”如实记着：落雪修复版没有歌词接口（歌词验不了）；网易歌名靠 HEAD 大小与整曲锚点完全一致作辅助证据；咪咕歌词测试机地区限制返回空。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
 验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌，歌名验不出来不算真正通过。
+更新检测：本站每天 GitHub Actions 自动比对一次上游文件内容（不是实时），文件变了才标“有更新”；点“更新”复制同一条直链，在 App 里重新导入就是最新版——三个 App 都没有静默后台自动升级。没有直链、或直链当时打不开的条目验不了更新；修复版是生成的固定文件，不参与上游检测。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
 </script>
