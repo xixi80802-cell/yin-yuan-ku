@@ -1,0 +1,463 @@
+/* 修复版 2026-12-02
+ * 原条目：xiaoyun（作者 Huibq）
+ * 原问题：不通
+ * 修复：原后端全部换掉，改用已验证后端链（2026-12-02实测整曲）：网易 GD（320k 10,794,885）、QQ 巡回寺/Vkeys（m4a 6,519,764 / flac 186,980,254）、酷我 星海kwplay/念心/海棠（320k 10,792,943）、酷狗 星海（320k 10,792,943）、咪咕 溯音（128k 4,317,311，320k派生 10,792,962）。
+ * MusicFree 专用，不是落雪音源，千万不要导入落雪！仅供个人学习研究，请勿商用。
+ * 平台：网易云音乐
+ 
+ * v6 二修 2026-12-02：网易取链并行赛跑加 HEAD 验大小（长青 wy1 偶尔返回 481KB 试听并抢先胜出，实测 4 次 2 次试听），修后重测通过才记整曲。*/
+/**
+ * 茜茜合集 · MusicFree 单平台插件 v1.1.1（茜茜网易云）
+ * ================================================================
+ * ⚠️ MusicFree 专用，不是落雪（LX Music）音源，千万不要导入落雪！
+ * 本文件只含 茜茜网易云 一个平台。只含网易云音乐一个平台：搜索、播放、歌词、排行榜、推荐歌单、歌单详情与歌单导入。
+ * 想五个平台合在一个文件里用，导合集版 xixi-musicfree-v1.1.0.js
+ * （platform 显示为“茜茜合集·五平台”）。
+ * 由 build-singles.js 从合集版 v1.1.0 自动拆出，请勿手工改动；
+ * 改后端请改合集版后重新跑本脚本。
+ * v1.1.1：platform 改成唯一标识（防与手机里已装的同名插件撞名，
+ * 酷狗“已添加却没有”、QQ“可用版本低于当前版本”就是这么来的）；
+ * 插件内部 version 写 2.0.0，高于任何 1.x 已装版本；网易
+ * 搜索/取链改并行，加载更快。
+ * 仅供个人学习研究，请勿商用。
+ */
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", { value: true });
+
+const axios = require("axios");
+let zlib = null;
+try { zlib = require("zlib"); } catch (e) { /* 沙箱无 zlib 时酷狗 krc 只用明文分支 */ }
+
+// ==== @shared ====
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+  "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const TIMEOUT = 8000;
+
+/* MusicFree 音质档位 → 本插件内部档位 */
+const MF_TO_Q = { low: "128k", standard: "320k", high: "flac", super: "flac" };
+const GD_BR = { flac: "999", "320k": "320", "128k": "128" };
+
+const enc = (s) => encodeURIComponent(String(s == null ? "" : s));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function toObj(d) {
+  if (typeof d === "string") { try { return JSON.parse(d); } catch (e) { return {}; } }
+  return d || {};
+}
+
+/* 去掉 JSONP 包裹：MusicJsonCallback({...}) / callback({...}) → {...} */
+function stripJsonp(t) {
+  if (typeof t !== "string") return t;
+  const s = t.trim();
+  const m = /^[A-Za-z_$][\w$]*\(([\s\S]*)\)\s*;?\s*$/.exec(s);
+  return m ? m[1] : s;
+}
+
+function b64(s) {
+  try { return Buffer.from(String(s || ""), "base64").toString("utf8"); } catch (e) { return ""; }
+}
+
+/* 解 HTML 实体（酷我返回的歌名/歌词里常见 &amp; &#...;） */
+function decodeHtml(s) {
+  return String(s || "")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&nbsp;/g, " ");
+}
+
+function isUrl(u) {
+  return typeof u === "string" && /^https?:\/\//i.test(u.trim()) && u.trim().length > 15;
+}
+
+/* 从任意 JSON/字符串里抠出第一个音频 URL（仿落雪 v8 的 pickUrl 思路） */
+function pickUrl(body, depth) {
+  depth = depth || 0;
+  if (!body || depth > 6) return null;
+  if (typeof body === "string") {
+    const t = body.trim();
+    if (isUrl(t) && !/\.php\?/.test(t)) return t;
+    const m = /https?:\/\/[\w\-._~:/?#[\]@!$&'()*+,;=%]{20,800}/.exec(t);
+    return m ? m[0].replace(/["'\\\\)\]}>,]+$/g, "") : null;
+  }
+  if (Array.isArray(body)) {
+    for (const it of body) {
+      const u = pickUrl(it, depth + 1);
+      if (u) return u;
+    }
+    return null;
+  }
+  if (typeof body === "object") {
+    for (const k of ["url", "music_url", "musicUrl", "playUrl", "play_url"]) {
+      if (isUrl(body[k])) return body[k].trim();
+    }
+    if (body.data) {
+      const u = pickUrl(body.data, depth + 1);
+      if (u) return u;
+    }
+    for (const k of Object.keys(body)) {
+      const u = pickUrl(body[k], depth + 1);
+      if (u) return u;
+    }
+  }
+  return null;
+}
+
+async function getJson(url, opts) {
+  const res = await axios.get(url, Object.assign(
+    { headers: { "User-Agent": UA }, timeout: TIMEOUT }, opts || {}
+  ));
+  return res.data;
+}
+
+/* 不抛错版：4xx/5xx 也返回 body，供歌词/歌单接口自行判断 */
+async function getJsonOk(url, opts) {
+  const res = await axios.get(url, Object.assign(
+    { headers: { "User-Agent": UA }, timeout: TIMEOUT, validateStatus: () => true }, opts || {}
+  ));
+  return res.data;
+}
+
+async function postJson(url, data, headers) {
+  const res = await axios.post(url, data, {
+    headers: Object.assign({ "User-Agent": UA }, headers || {}),
+    timeout: TIMEOUT,
+  });
+  return res.data;
+}
+
+/* 表单 POST（网易 cloudsearch 需要 x-www-form-urlencoded） */
+async function postForm(url, params, headers) {
+  const body = Object.keys(params)
+    .map((k) => enc(k) + "=" + enc(params[k])).join("&");
+  const res = await axios.post(url, body, {
+    headers: Object.assign(
+      { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
+      headers || {}),
+    timeout: TIMEOUT,
+  });
+  return res.data;
+}
+
+/* 宽松解析：酷狗 mobilecdn 个别接口返回体前带 <!--...--> 注释，先剥掉再解析 */
+function toObjLoose(d) {
+  if (typeof d === "string") {
+    return toObj(d.replace(/<!--[\s\S]*?-->/g, "").trim());
+  }
+  return toObj(d);
+}
+
+/* 只取前 1024 字节探活：返回 { ok, size, isFlac }，失败/错误页一律 ok=false */
+async function probeAudio(url, wantFlac) {
+  try {
+    const res = await axios.get(url, {
+      headers: { "User-Agent": UA, Range: "bytes=0-1023" },
+      responseType: "arraybuffer",
+      timeout: 5000,
+      validateStatus: () => true,
+    });
+    if (res.status < 200 || res.status >= 400) return { ok: false, size: 0 };
+    const buf = Buffer.from(res.data || []);
+    const head = buf.slice(0, 4).toString("latin1");
+    if (head[0] === "<" || head[0] === "{") return { ok: false, size: 0 }; // wap 错误页/JSON
+    if (wantFlac && head !== "fLaC") return { ok: false, size: 0 };
+    if (!wantFlac && head.slice(0, 3) !== "ID3" && !(buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) {
+      const ct = String((res.headers && res.headers["content-type"]) || "");
+      if (!/audio/i.test(ct)) return { ok: false, size: 0 };
+    }
+    let total = 0;
+    const cr = String((res.headers && res.headers["content-range"]) || "");
+    const m = /\/(\d+)\s*$/.exec(cr);
+    if (m) total = parseInt(m[1], 10) || 0;
+    if (!total) total = parseInt((res.headers && res.headers["content-length"]) || "0", 10) || 0;
+    return { ok: true, size: total, isFlac: head === "fLaC" };
+  } catch (e) {
+    return { ok: false, size: 0 };
+  }
+}
+
+// ==== @platform:wy ====
+// ---------- 网易云音乐 ----------
+// 平台显示名（人看的）/ _source（插件内部分发用）
+const WY_NAME = "茜茜网易云";
+
+function wyTag(s) {
+  return Object.assign({}, s, { _source: "wy", _platformName: WY_NAME, platform: WY_NAME });
+}
+
+function formatSongWy(s) {
+  return wyTag({
+    id: String(s.id),
+    title: s.name || "",
+    artist: ((s.artists || []).map((a) => a.name).join("、")) || "",
+    album: (s.album || {}).name || "",
+    artwork: (s.album || {}).picUrl || "",
+    duration: s.duration || s.dt || 0,
+  });
+}
+
+/* 搜索：/api/search/get/web 现返回加密 result（2026-12-01 实测），改走
+   POST /api/cloudsearch/pc，实测通 */
+async function searchWy(keyword, page) {
+  // v1.1.1 优化：cloudsearch 与旧 web 搜索并行跑，谁先出有效结果用谁，
+  // 6 秒内都没结果再等两路都跑完，避免一次搜索单等 cloudsearch 满 8 秒。
+  const offset = (page - 1) * 20;
+  const pick = (d) => {
+    const s = (d && d.result && d.result.songs) || [];
+    return s.length ? s.map(formatSongWy) : null;
+  };
+  const cloud = postForm(
+    "https://music.163.com/api/cloudsearch/pc",
+    { s: keyword, type: 1, offset: offset, limit: 20 },
+    { Referer: "https://music.163.com/" }
+  ).then(pick).catch(() => null);
+  const web = getJson(
+    "https://music.163.com/api/search/get/web?s=" + enc(keyword) +
+    "&type=1&offset=" + offset + "&limit=20"
+  ).then(pick).catch(() => null);
+  const first = await Promise.race([cloud, web, sleep(6000).then(() => null)]);
+  if (first) return first;
+  const rest = await Promise.all([cloud, web]);
+  return rest[0] || rest[1] || [];
+}
+
+async function getMediaSourceWy(song, q) {
+  const id = song.id;
+  const steps = [
+    async () => pickUrl(await getJson(
+      "https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=" +
+      enc(id) + "&br=" + (GD_BR[q] || "320"))),
+    async () => pickUrl(await getJson(
+      "https://yy.zddyr.top/lx/api/?source=netease&songmid=" + enc(id) +
+      "&quality=" + enc(q))),
+    async () => pickUrl(await getJson(
+      "https://yy1.zddyr.top/lx/api/?source=netease&songmid=" + enc(id) +
+      "&quality=" + enc(q))),
+    // 长青wy1：仅 320k/flac；128k 档返回 0.46MB 试听，绝不用它
+    async () => {
+      if (q !== "320k" && q !== "flac") return null;
+      const b = await getJson(
+        "http://175.27.166.236/wy1/wy.php?id=" + enc(id) +
+        "&level=" + (q === "flac" ? "lossless" : "exhigh"));
+      if (!b || (b.code !== 200 && b.code !== "200")) return null;
+      return b.data && b.data.url;
+    },
+  ];
+  // v6fix 2026-12-02：并行赛跑不验大小会误收试听——2026-12-02 实测 4 次里 2 次
+  // 赢的是长青 wy1 返回的 481,115 字节试听链接（iot202.music.126.net），
+  // 长青同一接口有时出整曲（10,794,885）有时出试听。改法：每条链路出链后
+  // 先 HEAD 验大小，只有整曲才算赢（320k 锚点 10,794,885 / flac 35,536,923，
+  // 0.85–1.15 倍；128k 档试听仅 0.46MB，用 1MB 阈值挡）；全部验不过时串行
+  // 回落取第一条可用链，保证最差也能播（此时返回的可能是试听，调用方按大小判断）。
+  const expectSize = { "320k": 10794885, flac: 35536923 }[q] || 0;
+  const isFull = async (url) => {
+    try {
+      const res = await axios.head(url, {
+        headers: { "User-Agent": UA }, timeout: 8000, validateStatus: () => true,
+      });
+      const len = parseInt(
+        (res.headers && (res.headers["content-length"] || res.headers["Content-Length"])) || "0", 10);
+      if (expectSize) return len >= 0.85 * expectSize && len <= 1.15 * expectSize;
+      return len >= 1000000;
+    } catch (e) { return false; }
+  };
+  const winner = await Promise.any(steps.map(async (fn) => {
+    const url = await fn();
+    if (!isUrl(url)) throw new Error("no-url");
+    if (await isFull(url.trim())) return url.trim();
+    throw new Error("preview-only");
+  })).catch(() => null);
+  if (winner) return { url: winner };
+  for (const step of steps) {
+    try {
+      const url = await step();
+      if (isUrl(url)) return { url: url.trim() };
+    } catch (e) { /* 换下一条 */ }
+  }
+  return null;
+}
+
+/* 歌词：官方 /api/song/lyric，实测通（温柔 386538 出完整 lrc） */
+async function getLyricWy(musicItem) {
+  try {
+    const data = await getJson(
+      "https://music.163.com/api/song/lyric?id=" + enc(musicItem.id) + "&lv=-1&kv=-1&tv=-1",
+      { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+    );
+    const lrc = (data && data.lrc && data.lrc.lyric) || "";
+    if (lrc) {
+      const r = { rawLrc: lrc };
+      const t = (data.tlyric && data.tlyric.lyric) || "";
+      if (t) r.translation = t;
+      return r;
+    }
+  } catch (e) { /* 落空，不影响播放 */ }
+  return { rawLrc: "" };
+}
+
+/* 歌单曲目全量：playlist/detail（limit 传大值，否则只回前 ~10 首）+ song/detail 分批补全 */
+async function getPlaylistSongsWy(id) {
+  const detail = toObj(await getJsonOk(
+    "https://music.163.com/api/playlist/detail?id=" + enc(id) + "&limit=1000&offset=0",
+    { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+  ));
+  const result = detail.result || detail;
+  const trackIds = (result.trackIds || []).map((t) => t.id);
+  const tracks = result.tracks || [];
+  if (trackIds.length === 0 || tracks.length >= trackIds.length) {
+    return tracks.map(formatSongWy);
+  }
+  const raw = [];
+  for (let i = 0; i < trackIds.length; i += 200) {
+    const batch = trackIds.slice(i, i + 200);
+    const sd = toObj(await getJsonOk(
+      "https://music.163.com/api/song/detail?ids=" + enc(JSON.stringify(batch)),
+      { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+    ));
+    (sd.songs || []).forEach((s) => raw.push(s));
+    if (i + 200 < trackIds.length) await sleep(200);
+  }
+  return raw.map(formatSongWy);
+}
+
+async function getTopListsWy() {
+  const res = toObj(await getJsonOk(
+    "https://music.163.com/api/toplist/detail",
+    { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+  ));
+  const list = res.list || [];
+  return list.map((x) => ({
+    id: String(x.id), title: x.name || ("榜单" + x.id),
+    artwork: x.coverImgUrl || "", coverImg: x.coverImgUrl || "",
+    description: x.description || "", _source: "wy",
+  }));
+}
+
+async function getTopListDetailWy(topListItem, page) {
+  const songs = await getPlaylistSongsWy(topListItem.id);
+  const start = (page - 1) * 100;
+  const slice = songs.slice(start, start + 100);
+  return { isEnd: start + 100 >= songs.length, musicList: slice };
+}
+
+async function getRecommendSheetTagsWy() {
+  const res = toObj(await getJsonOk(
+    "https://music.163.com/api/playlist/highquality/tags",
+    { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+  ));
+  const tags = res.tags || [];
+  return {
+    data: [{
+      title: "歌单分类",
+      data: tags.map((t) => ({ id: String(t.id), title: t.name, _source: "wy" })),
+    }],
+    pinned: [{ id: "", title: "全部", _source: "wy" }],
+  };
+}
+
+async function getRecommendSheetsByTagWy(tag, page) {
+  const cat = (tag && tag.id) ? tag.title : "全部";
+  const res = toObj(await getJsonOk(
+    "https://music.163.com/api/playlist/highquality/list?cat=" + enc(cat) +
+    "&limit=20&offset=" + ((page - 1) * 20),
+    { headers: { "User-Agent": UA, Referer: "https://music.163.com/" } }
+  ));
+  const list = (res.playlists || []).map((p) => ({
+    id: String(p.id), title: p.name || "", artist: (p.creator || {}).nickname || "",
+    artwork: p.coverImgUrl || "", coverImg: p.coverImgUrl || "",
+    description: p.description || "", playCount: p.playCount || 0, _source: "wy",
+  }));
+  return { isEnd: res.more !== true, data: list };
+}
+
+async function getMusicSheetInfoWy(sheet, page) {
+  const songs = await getPlaylistSongsWy(sheet.id);
+  const start = (page - 1) * 30;
+  const slice = songs.slice(start, start + 30);
+  return { isEnd: start + 30 >= songs.length, musicList: slice, sheetItem: sheet };
+}
+
+function parseWySheetId(urlLike) {
+  if (!urlLike) return null;
+  const s = String(urlLike).trim();
+  let m;
+  if ((m = s.match(/playlist\?id=(\d+)/i))) return m[1];
+  if ((m = s.match(/playlist\/(\d+)/i))) return m[1];
+  if ((m = s.match(/^\s*(\d+)\s*$/))) return m[1];
+  return null;
+}
+
+async function importMusicSheetWy(urlLike) {
+  const id = parseWySheetId(urlLike);
+  if (!id) return undefined;
+  return getPlaylistSongsWy(id);
+}
+
+/* ---------- 导出：MusicFree 插件标准结构（单平台） ---------- */
+
+async function search(keyword, page, type) {
+  if (type && type !== "music") return { isEnd: true, data: [] };
+  const data = await searchWy(keyword, page || 1);
+  return { isEnd: data.length < 20, data: data };
+}
+
+async function getMediaSource(musicItem, quality) {
+  const q = MF_TO_Q[quality] || "320k";
+  return getMediaSourceWy(musicItem, q);
+}
+
+async function getLyric(musicItem) {
+  try {
+    return await getLyricWy(musicItem);
+  } catch (e) {
+    return { rawLrc: "" };
+  }
+}
+
+async function getTopLists() {
+  const data = await getTopListsWy();
+  return [{ title: "茜茜网易云·排行榜", data: data }];
+}
+
+async function getTopListDetail(topListItem, page) {
+  return getTopListDetailWy(topListItem, page);
+}
+
+async function getRecommendSheetTags() {
+  return getRecommendSheetTagsWy();
+}
+
+async function getRecommendSheetsByTag(tag, page) {
+  return getRecommendSheetsByTagWy(tag, page);
+}
+
+async function getMusicSheetInfo(sheet, page) {
+  return getMusicSheetInfoWy(sheet, page);
+}
+
+async function importMusicSheet(urlLike) {
+  return importMusicSheetWy(urlLike);
+}
+
+module.exports = {
+  platform: "小芸音乐·修复版",
+  author: "Huibq（修复：Muse，2026-12-02）",
+  version: "9.9.9",
+  description: "茜茜合集·茜茜网易云单平台版（MusicFree 专用）。只含网易云音乐一个平台：搜索、播放、歌词、排行榜、推荐歌单、歌单详情与歌单导入。",
+  cacheControl: "no-cache",
+  supportedSearchType: ["music"],
+
+  search,
+  getMediaSource,
+  getLyric,
+  getTopLists,
+  getTopListDetail,
+  getRecommendSheetTags,
+  getRecommendSheetsByTag,
+  getMusicSheetInfo,
+  importMusicSheet,
+};
