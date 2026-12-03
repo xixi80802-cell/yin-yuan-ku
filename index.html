@@ -65,6 +65,19 @@ h1{font-size:calc(22px * var(--zoom));margin:6px 0 2px}
 .orig-note{font-size:calc(12px * var(--zoom));color:var(--red);margin:2px 0 6px}
 .unfix{border:1px dashed var(--red);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:calc(13px * var(--zoom))}
 .unfix b{color:var(--red)}
+/* ===== v10 去重折叠块：同款隐藏条目列在代表卡下面 =====
+ * 防竖排：名字、链接、复制按钮各占一行纵向排布，长文本绝不与 shrink-0 控件同行；
+ * 链接整行横排换行（word-break:break-all），按钮独占一行。 */
+.dedup{border-top:1px dashed var(--line);margin-top:10px;padding-top:8px}
+.dedup summary{cursor:pointer;font-weight:700;color:var(--ink);font-size:calc(14px * var(--zoom))}
+.dedup-note{font-size:calc(12px * var(--zoom));color:var(--muted);margin:6px 0 2px}
+.dedup-member{margin:10px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.dedup-member .mname{font-size:calc(14px * var(--zoom));font-weight:700;word-break:break-all}
+.dedup-member .mside{font-size:calc(12px * var(--zoom));color:var(--muted);font-weight:400}
+.dedup-member a{display:block;word-break:break-all;font-size:calc(13px * var(--zoom));color:#2563eb;margin:4px 0}
+@media (prefers-color-scheme: dark){.dedup-member a{color:#60a5fa}}
+.dedup-member .mbtn{margin-top:4px}
+.dedup-member .nolink{font-size:calc(13px * var(--zoom));color:var(--muted);margin:4px 0}
 details{font-size:calc(13px * var(--zoom));color:var(--muted);margin-top:6px}
 details summary{cursor:pointer;color:var(--ink)}
 .more{display:block;width:100%;padding:12px;margin:14px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:calc(15px * var(--zoom));cursor:pointer}
@@ -87,7 +100,8 @@ footer{color:var(--muted);font-size:calc(12px * var(--zoom));margin-top:20px;whi
 <body>
 <div class="wrap">
   <h1>茜茜音源库</h1>
-  <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · v9 · 数据 2026-12-03 串歌/歌词修复</p>
+  <p class="sub">落雪 / MusicFree / 澜音 音源合集 · 每条写清出自哪里 · v10 · 数据 2026-12-03 去重显示</p>
+  <p class="sub">v10 去重：可播放的音源按后端集合分组，核心相同的只显示一个代表，其余同款折叠在代表卡下面（点“同款 X 个”展开看名字和各自的导入链接）；隐藏的不是删掉，每天检查照常测它们，原版活了或上游有更新会自动再显示，带着自己的链接。</p>
   <p class="sub">v9 新增：串歌 6 条、歌词对不上 4 条修复（2026-12-03）——lx#174、lx#175 新建修复版，另 7 条已有修复版本文件实测通过，茜茜汽水修不了；修复版总数 330。</p>
   <p class="sub">库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。</p>
   <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；歌名现测不了的，显示库里 2026-12-03 服务器实测记录（标“记录”，不是现测）；歌词浏览器里测不了，一律显示库里记录；串歌红色标出。修复版也有自己的“验整曲（修复版）”。跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
@@ -540,6 +554,45 @@ async function verifyFull(url,name,platforms,rec){
     +'歌词（现测）：浏览器测不了（本站浏览器版不测歌词，歌词接口跨域读不到），见下面记录\n'
     +recLines.join('\n')+'\n'+tail;
 }
+/* ===== v10 去重显示 =====
+ * data.json 里每条多了 core_key / hidden / rep_key / group_size 四个字段。
+ * 可播放条目按 rep_key 分组：每组只渲染代表那张卡（hidden=false 且 group_size>0），
+ * 同组 hidden=true 的条目不单独成卡，列在代表卡下面的折叠块里（名字 + 各自的导入链接）。
+ * 非可播放条目（group_size=0）渲染方式完全不变。
+ * 自动取消隐藏（站内只显示，不在这里改数据）：隐藏条目继续参加每日检查，
+ * 原版活了或 content_hash 变了标 has_update 时，由目录重建把 hidden 改回 false，
+ * 带着它自己的链接重新显示；每天复查 workflow 只验通断，不改 hidden。
+ * 注意：core_key 不能当组 ID（有 3 个落雪组共用 lx:haitang-kstore），认组只看 rep_key。 */
+let GROUPS={};
+function buildGroups(){
+  GROUPS={};
+  DATA.forEach(e=>{
+    if(e.hidden&&e.rep_key){(GROUPS[e.rep_key]=GROUPS[e.rep_key]||[]).push(e);}
+  });
+}
+function dedupLink(m){
+  /* 被藏条目的导入链接：有修复版给修复版 CDN 链接，否则给原版直链；都没有就如实写没有 */
+  if(m.fixed){
+    const cdn=CDN_FIXES+encodeURIComponent(m.fixed);
+    return `<a href="${esc(cdn)}" target="_blank" rel="noopener">${esc(m.fixed)}</a>
+      <div class="mbtn"><button class="mini primary" data-copy="${esc(cdn)}">复制修复版链接</button></div>`;
+  }
+  if(m.direct_url){
+    return `<a href="${esc(m.direct_url)}" target="_blank" rel="noopener">${esc(m.direct_url)}</a>
+      <div class="mbtn"><button class="mini" data-copy="${esc(m.direct_url)}">复制原版链接</button></div>`;
+  }
+  return `<div class="nolink">没有可导入链接</div>`;
+}
+function dedupBlock(e){
+  const members=GROUPS[e.rep_key];
+  if(!e.group_size||e.group_size<2||!members||!members.length) return '';
+  const rows=members.map(m=>{
+    const side=m.fixed?'修复版':'原版'+(m.status||'');
+    return `<div class="dedup-member"><div class="mname">${esc(m.name)} <span class="mside">（${esc(side)}）</span></div>${dedupLink(m)}</div>`;
+  }).join('');
+  return `<details class="dedup"><summary>同款 ${e.group_size-1} 个（已隐藏，点开看）</summary>
+    <div class="dedup-note">这些和本条核心相同，已折叠隐藏、没有删除；每天检查照常测它们，原版活了或有更新会自动再显示。</div>${rows}</details>`;
+}
 function badge(s){return `<span class="badge ${esc(s)}">${esc(s)}</span>`;}
 function headStatus(e){return e.fixed_verdict?e.fixed_verdict.verdict:(e.fixed?'修复版待验证':e.status);}
 function isUnfixable(e){return !!(e.fix_note&&!e.fixed&&e.fix_note.indexOf('修不了')>=0);}
@@ -586,17 +639,20 @@ function card(e){
     <div class="meta">${badge(headStatus(e))} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
     ${e.fixed_verdict?`<div style="font-size:calc(12px * var(--zoom));color:var(--muted)">原版：${e.status==='串歌'?'<span class="chuan">串歌</span>':esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
     ${e.merge_note?`<details><summary>合并说明</summary>${esc(e.merge_note)}${(e.merged_from||[]).map(m=>`<div>${esc(m)}</div>`).join('')}</details>`:''}
-    <div>${plats}</div>${extra}${direct}${origin}${detail}</article>`;
+    <div>${plats}</div>${extra}${direct}${origin}${detail}${dedupBlock(e)}</article>`;
 }
 function filtered(){
   const needle=q.trim().toLowerCase();
   return DATA.filter(e=>{
+    if(e.hidden) return false; /* v10：同款隐藏条目不单独成卡，只在代表卡折叠块里列出 */
     if(zone!=='all'&&e.zone!==zone)return false;
     if(status==='fixed'&&!e.fixed)return false;
     if(status==='unfixable'&&!isUnfixable(e))return false;
     if(status!=='all'&&status!=='fixed'&&status!=='unfixable'&&headStatus(e)!==status)return false;
     if(needle){
-      const hay=[e.name,e.author,e.format,e.direct_url,e.origin_url,e.fix_note,e.status_detail,e.merge_note||'',(e.fixed_verdict?e.fixed_verdict.verdict:''),(e.platforms||[]).join(' ')].join(' ').toLowerCase();
+      /* 搜被藏条目的名字也要找到它所属的代表卡 */
+      const hiddenNames=(GROUPS[e.rep_key]||[]).map(m=>m.name).join(' ');
+      const hay=[e.name,e.author,e.format,e.direct_url,e.origin_url,e.fix_note,e.status_detail,e.merge_note||'',(e.fixed_verdict?e.fixed_verdict.verdict:''),(e.platforms||[]).join(' '),hiddenNames].join(' ').toLowerCase();
       if(!hay.includes(needle))return false;
     }
     return true;
@@ -611,16 +667,22 @@ function render(){
   mb.textContent=`再显示更多（已显示 ${slice.length} / ${list.length} 条）`;
 }
 function renderTabs(){
+  /* v10：分区数字是去重后实际显示的卡数（代表 + 非可播放条目），隐藏的同款不计入 */
   $('#tabs').innerHTML=ZONES.map(([v,l])=>{
-    const n=v==='all'?DATA.length:DATA.filter(e=>e.zone===v).length;
+    const n=v==='all'?DATA.filter(e=>!e.hidden).length:DATA.filter(e=>e.zone===v&&!e.hidden).length;
     return `<button class="tab${zone===v?' on':''}" data-zone="${v}">${esc(l)} ${n}</button>`;
   }).join('');
 }
 function renderStats(){
-  const c=s=>DATA.filter(e=>headStatus(e)===s).length;
+  /* v10：去重后的口径——可播放只计 73 组（代表），348 个同款单列“已隐藏”；
+   * 其余状态（不通/试听/未测/修不了/有修复版）只计实际显示的条目，不再重复计隐藏条目 */
+  const vis=DATA.filter(e=>!e.hidden);
+  const reps=vis.filter(e=>e.group_size>0);
+  const hiddenN=DATA.length-vis.length;
+  const c=s=>vis.filter(e=>headStatus(e)===s).length;
   $('#stats').innerHTML=[
-    `共 ${DATA.length} 条`,`修复版实测整曲 ${c('整曲')}`,`通 ${c('通')}`,`试听 ${c('试听')}`,`不通 ${c('不通')}`,`未测 ${c('未测')}`,
-    `有修复版 ${DATA.filter(e=>e.fixed).length} 条`,`修不了 ${DATA.filter(e=>isUnfixable(e)).length} 条`
+    `共 ${DATA.length} 条`,`可播放 ${reps.length} 组`,`同款已隐藏 ${hiddenN} 条`,`不通 ${c('不通')}`,`试听 ${c('试听')}`,`未测 ${c('未测')}`,
+    `有修复版 ${vis.filter(e=>e.fixed).length} 条`,`修不了 ${vis.filter(e=>isUnfixable(e)).length} 条`
   ].map(t=>`<span class="chip">${esc(t)}</span>`).join('');
 }
 document.addEventListener('click',ev=>{
@@ -681,6 +743,7 @@ $('#randomBtn').addEventListener('click',()=>{
 });
 fetch('data.json').then(r=>r.json()).then(j=>{
   META=j.meta;DATA=j.entries;
+  buildGroups(); /* v10：按 rep_key 建同款隐藏成员表，供折叠块和搜索用 */
   renderTabs();renderStats();render();
   $('#foot').textContent=
 `数据：${META.generated} 目录 ${META.version||''}（${META.total||DATA.length} 条）${META.note||''}
