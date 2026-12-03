@@ -59,6 +59,10 @@ h1{font-size:calc(22px * var(--zoom));margin:6px 0 2px}
 .mini.update{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .fixed{border:1px dashed var(--accent);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:calc(13px * var(--zoom))}
 .fixed b{color:var(--green)}
+/* 修复版复制按钮最显眼；原版链接缩小、带状态标签 */
+.mini.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;font-size:calc(14px * var(--zoom));padding:7px 12px}
+.linkrow.orig a{font-size:calc(12px * var(--zoom));color:var(--muted)}
+.orig-note{font-size:calc(12px * var(--zoom));color:var(--red);margin:2px 0 6px}
 .unfix{border:1px dashed var(--red);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:calc(13px * var(--zoom))}
 .unfix b{color:var(--red)}
 details{font-size:calc(13px * var(--zoom));color:var(--muted);margin-top:6px}
@@ -166,6 +170,8 @@ async function copyText(t,btn){
   document.body.removeChild(ta);
 }
 function absUrl(rel){return new URL(rel,location.href).href;}
+/* 修复版链接走 jsDelivr（github.io 在部分手机上证书打不开）：显示与复制都用它；站内“验整曲”仍用相对路径取文件，不动 */
+const CDN_FIXES='https://cdn.jsdelivr.net/gh/xixi80802-cell/yin-yuan-ku@main/fixes/';
 async function probe(url,timeoutMs=15000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),timeoutMs);
   try{await fetch(url,{mode:'no-cors',cache:'no-store',signal:c.signal});return true;}
@@ -550,10 +556,10 @@ function fvEvidence(fv){
 function card(e){
   const plats=(e.platforms||[]).map(p=>`<span class="plat">${esc(PLAT[p]||p)}</span>`).join('');
   const direct=e.direct_url
-    ? `<div class="linkrow"><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
+    ? `<div class="linkrow orig"><span class="badge ${esc(e.status)}">原版${esc(e.status)}</span><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
        <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
        <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
-       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button>${e.has_update?`<span class="upd-tag">有更新</span><button class="mini update" data-update="${esc(e.direct_url)}" data-zone="${esc(e.zone)}" data-name="${esc(e.name)}" data-detected="${esc(e.update_detected_at||'')}">更新</button>`:''}</div>`
+       <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button>${e.has_update?`<span class="upd-tag">有更新</span><button class="mini update" data-update="${esc(e.direct_url)}" data-zone="${esc(e.zone)}" data-name="${esc(e.name)}" data-detected="${esc(e.update_detected_at||'')}">更新</button>`:''}</div>${(!e.fixed&&e.status==='不通')?`<div class="orig-note">原版已测不能完整播放，暂无修复版</div>`:''}`
     : `<div class="linkrow"><span style="color:var(--muted);font-size:calc(13px * var(--zoom))">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
   const origin=e.origin_url
     ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
@@ -561,8 +567,9 @@ function card(e){
   let extra='';
   if(e.fixed){
     const rel='fixes/'+encodeURIComponent(e.fixed);
-    extra=`<div class="fixed"><b>🔧 修复版</b> <a href="${esc(rel)}" target="_blank" rel="noopener">${esc(e.fixed)}</a>
-      <button class="mini" data-copy="${esc(absUrl(rel))}">复制修复版链接</button>
+    const cdn=CDN_FIXES+encodeURIComponent(e.fixed);
+    extra=`<div class="fixed"><b>🔧 修复版 · 推荐导入这个</b> <a href="${esc(cdn)}" target="_blank" rel="noopener">${esc(e.fixed)}</a>
+      <button class="mini primary" data-copy="${esc(cdn)}">复制修复版链接（推荐导入）</button>
       <button class="mini" data-fulltest="${esc(rel)}" data-kind="fixed" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲（修复版）</button>
       ${e.fixed_verdict?`<div>修复版实测：<b>${esc(e.fixed_verdict.verdict)}</b>（${esc(e.fixed_verdict.fixed_checked_at||'')}）</div><details><summary>修复版实测证据（分平台）</summary>${fvEvidence(e.fixed_verdict)}</details>`:`<div>修复版待验证</div>`}
       <details><summary>修了什么</summary>${esc(e.fix_note||'')}</details></div>`;
@@ -575,7 +582,7 @@ function card(e){
     <div class="meta">${badge(headStatus(e))} ${esc(e.author||'')} · ${esc(e.format||'')} · ${esc(e.origin_type||'')}${verified} · 最近复查 ${esc(e.last_checked||'')}</div>
     ${e.fixed_verdict?`<div style="font-size:calc(12px * var(--zoom));color:var(--muted)">原版：${e.status==='串歌'?'<span class="chuan">串歌</span>':esc(e.status)} → 修复版实测：${esc(e.fixed_verdict.verdict)}</div>`:''}
     ${e.merge_note?`<details><summary>合并说明</summary>${esc(e.merge_note)}${(e.merged_from||[]).map(m=>`<div>${esc(m)}</div>`).join('')}</details>`:''}
-    <div>${plats}</div>${direct}${origin}${extra}${detail}</article>`;
+    <div>${plats}</div>${extra}${direct}${origin}${detail}</article>`;
 }
 function filtered(){
   const needle=q.trim().toLowerCase();
