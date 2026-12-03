@@ -542,6 +542,7 @@ async function verifyFull(url,name,platforms,rec){
 }
 function badge(s){return `<span class="badge ${esc(s)}">${esc(s)}</span>`;}
 function headStatus(e){return e.fixed_verdict?e.fixed_verdict.verdict:(e.fixed?'修复版待验证':e.status);}
+function isUnfixable(e){return !!(e.fix_note&&!e.fixed&&e.fix_note.indexOf('修不了')>=0);}
 function fvEvidence(fv){
   const order=['wy','tx','kw','kg','mg'];
   const rows=order.filter(p=>fv.platforms&&fv.platforms[p]).map(p=>{
@@ -555,15 +556,16 @@ function fvEvidence(fv){
 }
 function card(e){
   const plats=(e.platforms||[]).map(p=>`<span class="plat">${esc(PLAT[p]||p)}</span>`).join('');
+  const isZip=/\.zip$/i.test(e.direct_url||'');
+  const deadOrig=(e.fix_note||'').indexOf('原版直链 2026-12-03 复测 404 已死')>=0;
   const direct=e.direct_url
-    ? `<div class="linkrow orig"><span class="badge ${esc(e.status)}">原版${esc(e.status)}</span><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>
-       <button class="mini" data-copy="${esc(e.direct_url)}">复制</button>
+    ? `<div class="linkrow orig"><span class="badge ${esc(e.status)}">原版${esc(e.status)}</span><a href="${esc(e.direct_url)}" target="_blank" rel="noopener">${esc(e.direct_url)}</a>${isZip?' <span class="chuan">这是压缩包，不能直接导入，需解压后导单个 .js</span>':''}${deadOrig?' <span class="chuan">原版已死，导上方修复版</span>':''}
+       ${(!isZip&&!deadOrig)?`<button class="mini" data-copy="${esc(e.direct_url)}">复制</button>`:''}
        <button class="mini" data-test="${esc(e.direct_url)}" data-name="${esc(e.name)}">测一下</button>
        <button class="mini" data-fulltest="${esc(e.direct_url)}" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲</button>${e.has_update?`<span class="upd-tag">有更新</span><button class="mini update" data-update="${esc(e.direct_url)}" data-zone="${esc(e.zone)}" data-name="${esc(e.name)}" data-detected="${esc(e.update_detected_at||'')}">更新</button>`:''}</div>${(!e.fixed&&e.status==='不通')?`<div class="orig-note">原版已测不能完整播放，暂无修复版</div>`:''}`
-    : `<div class="linkrow"><span style="color:var(--muted);font-size:calc(13px * var(--zoom))">没有文件直链（${esc(e.link_note||'原因见备注')}）</span></div>`;
+    : `<div class="linkrow"><span style="color:var(--muted);font-size:calc(13px * var(--zoom))">没有文件直链（${esc(e.link_note||'原因见备注')}）</span>${(e.link_note||'').indexOf('这是仓库页')>=0?' <span class="chuan">⚠ 这是仓库页，不能直接导入</span>':''}</div>`;
   const origin=e.origin_url
-    ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a>
-       <button class="mini" data-copy="${esc(e.origin_url)}">复制出处</button></div>` : '';
+    ? `<div class="linkrow"><a href="${esc(e.origin_url)}" target="_blank" rel="noopener">出处：${esc(e.origin_url)}</a></div>` : '';
   let extra='';
   if(e.fixed){
     const rel='fixes/'+encodeURIComponent(e.fixed);
@@ -573,8 +575,10 @@ function card(e){
       <button class="mini" data-fulltest="${esc(rel)}" data-kind="fixed" data-name="${esc(e.name)}" data-platforms="${esc((e.platforms||[]).join(','))}">验整曲（修复版）</button>
       ${e.fixed_verdict?`<div>修复版实测：<b>${esc(e.fixed_verdict.verdict)}</b>（${esc(e.fixed_verdict.fixed_checked_at||'')}）</div><details><summary>修复版实测证据（分平台）</summary>${fvEvidence(e.fixed_verdict)}</details>`:`<div>修复版待验证</div>`}
       <details><summary>修了什么</summary>${esc(e.fix_note||'')}</details></div>`;
-  }else if(e.fix_note){
+  }else if(isUnfixable(e)){
     extra=`<div class="unfix"><b>修不了</b><details open><summary>原因</summary>${esc(e.fix_note)}</details></div>`;
+  }else if(e.fix_note){
+    extra=`<div style="margin-top:8px;font-size:calc(13px * var(--zoom))"><b>备注</b><details open><summary>说明</summary>${esc(e.fix_note)}</details></div>`;
   }
   const detail=e.status_detail?`<details><summary>实测备注</summary>${esc(e.status_detail)}</details>`:'';
   const verified=e.link_verified?' · 直链已验证':'';
@@ -589,7 +593,7 @@ function filtered(){
   return DATA.filter(e=>{
     if(zone!=='all'&&e.zone!==zone)return false;
     if(status==='fixed'&&!e.fixed)return false;
-    if(status==='unfixable'&&!(e.fix_note&&!e.fixed))return false;
+    if(status==='unfixable'&&!isUnfixable(e))return false;
     if(status!=='all'&&status!=='fixed'&&status!=='unfixable'&&headStatus(e)!==status)return false;
     if(needle){
       const hay=[e.name,e.author,e.format,e.direct_url,e.origin_url,e.fix_note,e.status_detail,e.merge_note||'',(e.fixed_verdict?e.fixed_verdict.verdict:''),(e.platforms||[]).join(' ')].join(' ').toLowerCase();
@@ -616,7 +620,7 @@ function renderStats(){
   const c=s=>DATA.filter(e=>headStatus(e)===s).length;
   $('#stats').innerHTML=[
     `共 ${DATA.length} 条`,`修复版实测整曲 ${c('整曲')}`,`通 ${c('通')}`,`试听 ${c('试听')}`,`不通 ${c('不通')}`,`未测 ${c('未测')}`,
-    `有修复版 ${DATA.filter(e=>e.fixed).length} 条`,`修不了 ${DATA.filter(e=>e.fix_note&&!e.fixed).length} 条`
+    `有修复版 ${DATA.filter(e=>e.fixed).length} 条`,`修不了 ${DATA.filter(e=>isUnfixable(e)).length} 条`
   ].map(t=>`<span class="chip">${esc(t)}</span>`).join('');
 }
 document.addEventListener('click',ev=>{
