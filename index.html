@@ -104,7 +104,7 @@ footer{color:var(--muted);font-size:calc(12px * var(--zoom));margin-top:20px;whi
   <p class="sub">v10 去重：可播放的音源按后端集合分组，核心相同的只显示一个代表，其余同款折叠在代表卡下面（点“同款 X 个”展开看名字和各自的导入链接）；隐藏的不是删掉，每天检查照常测它们，原版活了或上游有更新会自动再显示，带着自己的链接。</p>
   <p class="sub">v9 新增：串歌 6 条、歌词对不上 4 条修复（2026-12-03）——lx#174、lx#175 新建修复版，另 7 条已有修复版本文件实测通过，茜茜汽水修不了；修复版总数 330。</p>
   <p class="sub">库里只显示修改后的结果：有修复版的条目，头条是修复版实测结论（整曲 / 试听 / 不通 / 串歌 / 歌词不对），原版结论只作备注；修复版没实测的显示“修复版待验证”。</p>
-  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；歌名现测不了的，显示库里 2026-12-03 服务器实测记录（标“记录”，不是现测）；歌词浏览器里测不了，一律显示库里记录；串歌红色标出。修复版也有自己的“验整曲（修复版）”。跨域或 http 明文的后端验不了，完整准确的结论以侧边栏音源库服务器版实测为准。</p>
+  <p class="sub">每条可点“验整曲”：在浏览器里现验能不能放整曲、歌名对不对得上；歌名现测不了的，显示库里 2026-12-03 服务器实测记录（标“记录”，不是现测）；歌词浏览器里测不了，一律显示库里记录；串歌红色标出。修复版也有自己的“验整曲（修复版）”。GD、Vkeys、念心、长青这几家原来浏览器调不动，现在会先直连、再走公开代理试一次；代理也不通时仍显示库里服务器实测记录。完整准确的结论以侧边栏音源库服务器版实测为准。</p>
   <p class="sub">更新怎么算：落雪 / MusicFree / 澜音都没有静默后台自动升级，更新的办法是拿同一条固定直链重新导入——固定直链永远指向作者仓库里的最新文件，重导入就是最新版。本站每天自动比对一次上游文件有没有变（不是实时），变了才在导入链接旁边显示“有更新”+“更新”按钮，点“更新”复制同一条链接、按提示在 App 里重新导入；没有更新的条目什么都不显示。没有直链、或直链当时打不开的条目验不了更新，不会显示“有更新”。修复版是我生成的固定文件，不参与上游检测；原条目有更新也不影响修复版。</p>
   <a class="support-entry" href="#support">🧋 请我喝杯奶茶<small>音源库免费使用 · 随意赞赏，不赏也能正常用</small></a>
   <div class="stats" id="stats"></div>
@@ -199,8 +199,11 @@ async function probe(url,timeoutMs=15000){
  * 读到的 Content-Length）、歌名（接口返回的歌名/歌手，或音频文件头的 ID3/FLAC
  * 标签，Range 只取前 128KB）。歌名对不上 = 串歌；歌名验不出来不算真正通过。
  * 歌词：浏览器版不测歌词（没有歌词接口可跨域读），歌词一律显示库里记录。
- * 浏览器限制（诚实说明）：接口不给跨域头的（GD、Vkeys）读不到；http 明文后端
- * （念心、长青）在 https 页面打不开；音频 CDN 不给跨域头的读不到标签。
+ * 浏览器限制（诚实说明，2026-12-04 改）：接口不给跨域头的（GD、Vkeys）和
+ * http 明文后端（念心、长青），先直连、再走公开 CORS 代理（api.allorigins.win，
+ * 不用 key）试一次；代理是免费公共服务，有时会 5xx 或超时，代理也不通时仍
+ * 显示库里服务器实测记录，不瞎报。音频 CDN 里网易 m801、QQ ws.stream 给了跨域
+ * 头，大小和标签能直读；酷我 CDN 没给跨域头，大小/标签读不到时只按时长判。
  * 现测不了的歌名/歌词，显示库里服务器实测记录（见 recBlock）：优先 v8 字段
  *（2026-12-03 批量实测），没有 v8 字段时走 v7 记录（2026-12-02），
  * 明确标“记录”，不冒充现测；记录里没有歌名/歌词结论的，如实写没有，不编造。
@@ -298,6 +301,33 @@ async function fetchJson(url,timeoutMs){
   catch(e){return {ok:false,reason:'cross-origin'};}
   finally{clearTimeout(t);}
 }
+/* ---------- 公开 CORS 代理（2026-12-04 新增，只用于验整曲） ----------
+ * GD、Vkeys 接口不给跨域头，念心、长青是 http 明文，浏览器直连调不动。
+ * 直连失败时走 api.allorigins.win（免费公开代理，不用 key）重试同一请求：
+ * /raw 直接返回原文；/get 包一层 {"contents":"原文"}，再拆一次。
+ * 沙箱实测（2026-12-04，curl）：GD 走 /raw 拿回真链接（3 次通，2 次代理 5xx）、
+ * Vkeys 走 /get 拿回真链接、念心 kw 走 /raw 拿回真链接；codetabs 全 522、
+ * corsproxy.io 要 key，都没法用，所以这里只写 allorigins。
+ * 代理本身也不稳（免费服务会 5xx/超时）：每次先直连，代理只当 fallback；
+ * 代理也失败就返回不通，调用处老实走库里记录，不编造现测结论。 */
+const AO_RAW='https://api.allorigins.win/raw?url=';
+const AO_GET='https://api.allorigins.win/get?url=';
+async function fetchJsonVia(url,timeoutMs){
+  const t=timeoutMs||10000;
+  const direct=await fetchJson(url,t);
+  if(direct.ok) return direct;
+  try{
+    const r=await fetchJson(AO_RAW+encodeURIComponent(url),15000);
+    if(r.ok&&r.body&&typeof r.body==='object') return {ok:true,body:r.body,via:'proxy'};
+  }catch(e){}
+  try{
+    const r=await fetchJson(AO_GET+encodeURIComponent(url),15000);
+    if(r.ok&&r.body&&typeof r.body.contents==='string'){
+      try{const b=JSON.parse(r.body.contents); if(b&&typeof b==='object') return {ok:true,body:b,via:'proxy'};}catch(e){}
+    }
+  }catch(e){}
+  return {ok:false,reason:'cross-origin'};
+}
 async function fetchHead128(url,timeoutMs){
   const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
   try{
@@ -384,18 +414,67 @@ async function testOiapi(A){
 async function testHaitang(A){
   return await checkAudio('https://musicapi.haitangw.net/music/kw.php?type=mp3&id='+encodeURIComponent(A.id)+'&level=exhigh',A,'海棠',null);
 }
+/* 2026-12-04 新增：原来验不了的 4 家后端，改走直连 + 公开代理现测。
+ * 音频那步不用代理：网易 m801、QQ ws.stream 这两个音频 CDN 给了跨域头，
+ * 大小和标签能直读；酷我 CDN 没给跨域头，大小/标签读不到时只按时长判。 */
+async function testGD(A){
+  const j=await fetchJsonVia('https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id='+encodeURIComponent(A.id)+'&br=320');
+  if(!j.ok) return {result:'error',line:'GD：接口没返回（直连跨域、代理也没取到）'};
+  const b=j.body;
+  const url=pickUrl(b);
+  if(!url) return {result:'error',line:'GD：接口没给出音频地址'};
+  const sizeNote=(b&&typeof b.size==='number'&&b.size>0)?'接口标大小 '+(b.size/1048576).toFixed(2)+'MB':'';
+  return await checkAudio(url,A,'GD',null,sizeNote);
+}
+async function testVkeys(A){
+  const j=await fetchJsonVia('https://api.vkeys.cn/music/tencent/song/link?mid='+encodeURIComponent(A.id)+'&quality=8');
+  if(!j.ok) return {result:'error',line:'Vkeys：接口没返回（直连跨域、代理也没取到）'};
+  const b=j.body;
+  if(!b||b.code!==0||!b.data) return {result:'error',line:'Vkeys：接口返回异常（code '+((b&&b.code)||'空')+'）'};
+  const url=pickUrl(b);
+  if(!url) return {result:'error',line:'Vkeys：接口没给出音频地址'};
+  return await checkAudio(url,A,'Vkeys',null);
+}
+async function testChangqing(A){
+  const u=A.plat==='wy'
+    ? 'http://175.27.166.236/wy1/wy.php?id='+encodeURIComponent(A.id)
+    : 'http://175.27.166.236/kgqq1/qq.php?id='+encodeURIComponent(A.id)+'&type=json&level=exhigh';
+  const j=await fetchJsonVia(u);
+  if(!j.ok) return {result:'error',line:'长青：接口没返回（http 明文、代理也没取到；这家本身也慢，偶尔超时）'};
+  const b=j.body;
+  if(!b||(b.code!==200&&b.code!=='200')) return {result:'error',line:'长青：接口返回 code '+((b&&b.code)||'空')};
+  const d=b.data||{};
+  const url=pickUrl(b);
+  if(!url) return {result:'error',line:'长青：接口没给出音频地址'};
+  const sizeNote=(typeof d.size==='string'&&d.size)?'接口标大小 '+d.size:'';
+  const apiName=(d.name||d.song)?{title:d.name||d.song,artist:d.artist||d.singer||null}:null;
+  return await checkAudio(url,A,'长青',apiName,sizeNote);
+}
+async function testNianxin(A){
+  const u=A.plat==='kw'
+    ? 'http://music.nxinxz.com/kw.php?id='+encodeURIComponent(A.id)
+    : 'https://mcp.nianxinxz.com/kgqq/kg.php?id='+encodeURIComponent(A.id);
+  const j=await fetchJsonVia(u);
+  if(!j.ok) return {result:'error',line:'念心：接口没返回（直连跨域/http、代理也没取到）'};
+  const b=j.body;
+  if(!b||(b.code!==200&&b.code!=='200')) return {result:'error',line:'念心：接口返回 code '+((b&&b.code)||'空')};
+  const url=pickUrl(b);
+  if(!url) return {result:'error',line:'念心：接口没给出音频地址'};
+  return await checkAudio(url,A,'念心',null);
+}
 const HOUSES=[
   {key:'xinghai',label:'星海',re:/zddyr\.top/,plats:['wy','kw','kg'],test:testXinghai},
   {key:'xunhuisi',label:'巡回寺',re:/xunhuisi\.store/,plats:['tx'],test:testXunhuisi},
   {key:'oiapi',label:'溯音',re:/oiapi\.net/,plats:['mg'],test:testOiapi},
   {key:'haitang',label:'海棠',re:/musicapi\.haitangw\.net/,plats:['kw'],test:testHaitang},
+  {key:'gd',label:'GD',re:/gdstudio\.xyz/,plats:['wy'],test:testGD},
+  {key:'vkeys',label:'Vkeys',re:/vkeys\.cn/,plats:['tx'],test:testVkeys},
+  {key:'changqing',label:'长青',re:/175\.27\.166\.236/,plats:['wy','tx'],test:testChangqing},
+  {key:'nianxin',label:'念心',re:/nxinxz\.com|nianxin/i,plats:['kw','kg'],test:testNianxin},
 ];
-const UNTESTABLE=[
-  {label:'GD',re:/gdstudio\.xyz/,note:'接口不允许浏览器跨域读取'},
-  {label:'Vkeys',re:/vkeys\.cn/,note:'接口不允许浏览器跨域读取'},
-  {label:'念心',re:/nxinxz\.com|nianxin/i,note:'http 明文链接，https 页面打不开'},
-  {label:'长青',re:/175\.27\.166\.236/,note:'http 明文链接，https 页面打不开'},
-];
+/* GD、Vkeys、念心、长青原来在这个“验不了”表里，2026-12-04 起改走代理现测，
+ * 全挪到上面 HOUSES 里了；表留空，以后有新发现的验不了的后端再往里加。 */
+const UNTESTABLE=[];
 /* 从一段实测备注里摘出提到指定关键词的分句（按 ；。换行切分），原样引用，不编造 */
 function recSentences(text,keys){
   return String(text||'').split(/[；。\n]/).map(function(s){return s.trim();})
@@ -512,7 +591,17 @@ function liveNameLine(results){
 async function fetchPluginText(url,timeoutMs){
   const c=new AbortController(); const t=setTimeout(()=>c.abort(),timeoutMs||12000);
   try{const r=await fetch(url,{signal:c.signal}); if(!r.ok) return {ok:false,reason:'http'+r.status}; return {ok:true,text:await r.text()};}
-  catch(e){return {ok:false,reason:'cross-origin'};}
+  catch(e){
+    /* 直连失败（多半是源文件那家不给跨域头）：走公开代理再试一次，只取原文 */
+    try{
+      const c2=new AbortController(); const t2=setTimeout(()=>c2.abort(),15000);
+      try{
+        const r2=await fetch(AO_RAW+encodeURIComponent(url),{signal:c2.signal});
+        if(r2.ok){const tx=await r2.text(); if(tx) return {ok:true,text:tx};}
+      }finally{clearTimeout(t2);}
+    }catch(e2){}
+    return {ok:false,reason:'cross-origin'};
+  }
   finally{clearTimeout(t);}
 }
 /* rec: {kind:'orig'|'fixed', entry:data.json 里的那条（可为 null）}。
@@ -751,7 +840,7 @@ fetch('data.json').then(r=>r.json()).then(j=>{
 状态说明：整曲=修复版实测是整曲；通=至少一条整曲链路可用；试听=只有试听片段；不通=全部链路实测失败；未测=没测到（需 KEY/登录、混淆提不出后端等）。
 修复版实测办法：328 个修复版按链路分组实测（v6 的 208 个沿用代表文件实测结论；v7 新增 120 个：落雪 31 个改用 v9 已验证整曲后端、MusicFree 89 个按单平台/合集模板分组实测），每组取 1 个代表文件真加载真取链，其余逐个沙箱加载检查；只测了 320k 档，没在手机 App 里实机验证。分项“验不了”如实记着：落雪修复版没有歌词接口（歌词验不了）；网易歌名靠 HEAD 大小与整曲锚点完全一致作辅助证据；咪咕歌词测试机地区限制返回空。
 每天 GitHub Actions 自动复查各条直链通断，有变化就更新数据；想看整曲实测结论以“实测备注”为准。
-验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名（修复版点“验整曲（修复版）”，站内 fixes/ 文件同源能取到，歌名尽量现测）；GD、Vkeys 等接口不允许跨域读取，念心、长青是 http 明文，这些验不了；歌名对不上就是串歌（红色标出），歌名验不出来不算真正通过。歌词浏览器里测不了，一律显示库里记录。现测不了的歌名/歌词，优先显示库里 2026-12-03 服务器批量实测记录（v8 字段，标“记录”），没有 v8 字段的显示 2026-12-02 服务器实测记录（v7 字段）；记录里没有歌名/歌词结论的，如实写没有，不编造。
+验整曲：点每条的“验整曲”在浏览器里现验时长、大小和歌名（修复版点“验整曲（修复版）”，站内 fixes/ 文件同源能取到，歌名尽量现测）；GD、Vkeys 接口不给跨域头、念心和长青是 http 明文，直连调不动时会走公开 CORS 代理（api.allorigins.win，不用 key）试一次，代理也不通时仍显示库里记录；歌名对不上就是串歌（红色标出），歌名验不出来不算真正通过。歌词浏览器里测不了，一律显示库里记录。现测不了的歌名/歌词，优先显示库里 2026-12-03 服务器批量实测记录（v8 字段，标“记录”），没有 v8 字段的显示 2026-12-02 服务器实测记录（v7 字段）；记录里没有歌名/歌词结论的，如实写没有，不编造。
 更新检测：本站每天 GitHub Actions 自动比对一次上游文件内容（不是实时），文件变了才标“有更新”；点“更新”复制同一条直链，在 App 里重新导入就是最新版——三个 App 都没有静默后台自动升级。没有直链、或直链当时打不开的条目验不了更新；修复版是生成的固定文件，不参与上游检测。
 本站不提供任何平台 VIP 账号、KEY 或卡密；各音源版权归原作者所有。`;
 }).catch(()=>{$('#list').innerHTML='<p>数据加载失败，请刷新重试。</p>';});
