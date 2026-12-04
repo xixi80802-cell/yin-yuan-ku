@@ -2,8 +2,9 @@
 """每日复查 data.json 里各条 direct_url 的通断，并检测上游文件是否更新。
 
 跑在 GitHub Actions 里，每天 01:00 UTC（见 .github/workflows/daily-refresh.yml）：
-1. 通断复查（原有逻辑不动）：逐条 HEAD（失败则 GET Range 0-0 兜底），
-   更新 link_verified / last_checked。
+1. 通断复查：逐条 HEAD（失败则 GET Range 0-0 兜底），更新 link_verified / last_checked。
+   只有 HTTP 2xx 才算通（2026-12-04 修正：之前任何 HTTP 响应都算通，404/403/522
+   的死链会被误标 link_verified=true）。
 2. 更新检测（新增）：对每条存有 content_hash 的 entry，重新 GET 文件
    （最多读 2MB，复用基线脚本的做法）算 sha256，与存的 content_hash 比对：
    - 变了 -> has_update=true、update_detected_at=当天日期，并把新哈希存下来
@@ -36,7 +37,7 @@ UA = {"User-Agent": "yin-yuan-ku-daily-refresh/1.0"}
 
 
 def probe(url):
-    """HEAD, fallback to ranged GET. Returns True if the server responds."""
+    """HEAD, fallback to ranged GET. Returns True only on HTTP 2xx."""
     for method in ("HEAD", "GET"):
         req = urllib.request.Request(url, method=method, headers=UA)
         if method == "GET":
@@ -46,8 +47,11 @@ def probe(url):
                 resp.read(1)
                 return True
         except urllib.error.HTTPError as e:
-            # Any HTTP response means the server is reachable.
-            return True
+            # HEAD not allowed -> retry with ranged GET; any other HTTP
+            # status (404/403/410/5xx) means the file is not retrievable.
+            if method == "HEAD" and e.code == 405:
+                continue
+            return False
         except Exception:
             continue
     return False
