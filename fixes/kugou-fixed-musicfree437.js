@@ -1,13 +1,175 @@
-// 修复版（v7，2026-12-02）
+// 修复版（2026-12-16 二修）
 // 原条目：kugou（musicfree#437，musicfree）
-// 原问题：未注明
-// 修复：原后端已死/搜索已坏，改用 v1.1.0 已验证整曲后端
-// 平台：酷狗、QQ
-// 注意：仅供落雪 LX-X / MusicFree 导入使用，不要导入另一播放器
-
+// 原问题：原后端已死，2026-12-02 出修复版（v1.1.0 合集链路）；
+//   2026-12-15 复测旧修复版酷狗/QQ 取链返回空（链路含星海旧域名与 tang 死链）。
+// 二修：换成茜茜合集 v1.1.13 已验证链路（网易海棠+星海+栖杰+bileizhen、
+//   QQ Vkeys+巡回寺+长青、酷我念心+海棠+星海+animemusic、酷狗海棠+星海、
+//   咪咕溯音）。platform「kugou·修复版」，version 9.9.9。
+// 平台：网易/QQ/酷我/酷狗/咪咕（原条目酷狗+QQ）
+// 注意：仅供 MusicFree 导入使用，不要导入落雪
 /**
- * 茜茜合集 · MusicFree 专用插件 v1.1.0
+ * 茜茜合集 · MusicFree 专用插件 v1.1.13
+ * v1.1.13（2026-12-15）：每日复测修 QQ——删死链 tang、Vkeys 前置
+ *   （落雪 v17 同日同改）。tang（tang.api.s01s.cn）12-14 全天空回复、
+ *   12-15 复测 6/6 仍空回复（curl 52、每次约 10.5 秒对端关闭），
+ *   根路径与 http 同样空回复，连续两天全灭，按 12-14 预案删链。
+ *   tang 原承担档位由在链后端覆盖：flac 由 Vkeys 无损真 FLAC
+ *   186,980,254（比 tang sq 55,397,039 更大）+ 长青 lossless，
+ *   320k 由 Vkeys quality=8 真 320k 10,792,943 + 长青 exhigh，
+ *   128k 原只剩巡回寺+tang 两条，tang 删除后把 Vkeys q8 放宽到
+ *   128k（128k 请求回 320k 整曲，属升级），128k 不再单点依赖
+ *   巡回寺。顺序：Vkeys 前置（巡回寺 522 已连续多日、12-15 跟进
+ *   8 次里 5 次 522 各约 11 秒，Vkeys 同期 4/4 在 1.2–3.8 秒内
+ *   出真 320k）；320k 档长青（真 320k）排巡回寺（192k m4a）之前，
+ *   flac 档长青 lossless 排巡回寺之前、Vkeys 320k 作最后兜底
+ *   （保能播）。QQ 现三家独立运营方：Vkeys、长青、巡回寺。
+ *   第三/第四家候选复核：星海 tx 上游仍 503、animemusic tx 腿
+ *   500、xcvts 需 apiKey、其余试听/已死/需密钥，库存无可补新
+ *   后端，留待周一搜寻。另：QQ 搜索加 Vkeys 第三兜底——12-15
+ *   测试机出口实测 QQ 官方搜索两条全空（musicu.fcg code 2001
+ *   空回、soso 老接口 HTTP 500 空回，合集搜索 3 次仅 1 次出 QQ
+ *   结果；疑境外出口被官方搜索限流，手机国内网络未必受影响），
+ *   Vkeys 搜索接口 api.vkeys.cn/music/tencent/search/song 实测
+ *   晴天/周杰伦 songMID 0039MnYb0qxYhV 首位、时长/封面齐全。
+ *   官方两条都空时才走 Vkeys 搜索，官方正常时行为不变；搜索
+ *   结果仍走原唱优先排序，取链仍按 songmid 精确取链。其余四
+ *   平台/汽水未动。同步单平台版：QQ v1.1.5。内部 version 仍 2.0.0。
+ * v1.1.12（2026-12-14）：每周新后端搜寻新增三个独立后端（落雪 v14 同步）。
+ *   网易链尾（海棠主+镜像+星海之后）加两条 302 跳官方 CDN 的独立兜底，
+ *   都带大小门槛（headSize 验最终落点总量，30 秒试听 481,115 过不了）：
+ *   栖杰 Meting api.qijieya.cn（温柔 br320 3/3 整曲 10,794,885、br999
+ *   真 FLAC 35,536,923、VIP 歌《江南》整曲 10,720,697）；bileizhen
+ *   api.bileizhen.top（温柔 exhigh 3/3 整曲、lossless 真 FLAC、《江南》
+ *   exhigh/lossless 整曲）。网易独立运营方从此有海棠/星海/栖杰/
+ *   bileizhen 四家。周杰伦《晴天》网易版两家都出不来（版权），海棠
+ *   链在前不受影响。
+ *   酷我链尾加 animemusic（animemusic.bzxhkj.com 空 key 公开接口，
+ *   晴天 320k 4/4 整曲 10,792,943 酷我官方 CDN；其网易/酷狗腿是念心
+ *   死链转指，不采用），沿用跟随重定向+大小校验。
+ *   其余候选均已排除（suol 中转/聆川等本机断连、yutang 500、74520
+ *   需登录、317ak/残像需密钥）。QQ/酷狗/咪咕/汽水未动。同步单平台版：
+ *   网易 v1.1.8、酷我 v1.1.9。内部 version 仍 2.0.0。
+ * v1.1.11（2026-12-13）：网易/酷我/酷狗链尾加星海独立后端兜底。
+ *   星海 v3.2.23 换新域名 yy.kxwa.top 恢复（旧 yy/yy1.zddyr.top 被
+ *   注册局封禁）；令牌服务器匿名签发、无需密钥（token.php 随机
+ *   device_id，5 分钟有效）。2026-12-13 实测整曲：网易 VIP 歌
+ *   江南/成都/修炼爱情 320k 整曲、温柔 flac 33.89MB（126.net 官方
+ *   CDN）；酷狗晴天 320k 10.29MB/flac 30.17MB（酷狗官方 CDN）；
+ *   酷我晴天 320k/flac 整曲。星海 QQ 上游 503、咪咕 404，不加。
+ *   海棠链仍在前，日常播放不变；海棠整体停服时网易/酷狗有独立
+ *   第二运营方顶上。星海直链带 <1MB 坏链过滤。同步单平台版：
+ *   网易 v1.1.7、酷我 v1.1.8、酷狗 v1.1.6；QQ/咪咕/汽水未动。
+ *   内部 version 仍 2.0.0。
+ * v1.1.10（2026-12-11）：补齐兜底（接 v1.1.9 只给网易加镜像漏掉的
+ *   一半；落雪 v12 同日已补，MusicFree 同步）——酷我链尾加海棠镜像
+ *   music.haitangw.cc/music/kw.php（念心→海棠主域名→海棠镜像，沿用
+ *   跟随重定向取最终直链+大小校验；今日实测晴天 rid 228908 落酷我
+ *   CDN 整曲 10,792,943）；酷狗主域名连调失败后加海棠镜像
+ *   kg_song_kw.php（沿用歌名校验+<1MB 过滤；今日实测晴天 hash
+ *   code 200、歌名晴天/周杰伦、整曲 10,792,943，第一次即中）；
+ *   QQ 链尾加 tang 后端 tang.api.s01s.cn/music_open_api.php
+ *   （巡回寺→Vkeys→长青→tang，沿用大小校验并加歌名/歌手校验；
+ *   今日实测晴天 songmid 0039MnYb0qxYhV：sq 真 FLAC 55,397,039、
+ *   hq m4a 整曲 6,519,764、standard 3,283,546，官方 CDN）。
+ *   注意：海棠镜像与主域名同属海棠，海棠整体停服则镜像一起没；
+ *   tang 是 QQ 的独立第四后端。搜索/歌词/排行榜未动。
+ *   内部 version 仍 2.0.0。
+ * v1.1.9（2026-12-11）：网易加第二条兜底——原想把 GD 加回（2026-12-10
+ *   落雪复测 GD 验活 5/5），今日实测 GD 两域名全挂（gdstudio.xyz 连测
+ *   3 次 521、gdstudio.org 断连）；另测 9 家网易后端（念心 wy 404、
+ *   长青 wy 404、sayqz 断连、chksz 断连、s0o1 风控、88lxmusic 404、
+ *   yaohud 拒参、toubiec 超时、Vkeys 无网易接口）全灭。唯一活着的第二
+ *   条路是海棠镜像域名 music.haitangw.cc（同运营方不同域名，今日实测
+ *   温柔整曲 code 200）：主域名 musicapi.haitangw.net 挂了自动切镜像。
+ *   注意：镜像与主域名同属海棠，海棠整体停服则两条一起没；独立第二
+ *   后端目前无活的，每日复测继续盯，有活的再加。只动网易取链，
+ *   其余平台/汽水版未动。内部 version 仍 2.0.0。
+ * v1.1.8（2026-12-11）：排行榜验证版——getTopLists/getTopListDetail 五平台
+ *   全量实测 54/54（脚本 toplist-test-2026-12-11.js）：榜单列表 199 条
+ *   （网易 65、QQ 25、酷我 36、酷狗 64、咪咕 9）；榜单详情抽 14 榜全返真歌
+ *   （网易飙升/新歌/热歌/原创各 100 首、QQ 巅峰榜 100/300 首、酷我热歌榜
+ *   100 首/会员飙升榜 50 首、酷狗 TOP500/飙升榜/视频号热歌榜各 100 首、
+ *   咪咕全网/抖音/免费热歌榜各 20 首）；榜内歌取链 10/10 整曲（网易/QQ/
+ *   酷我/酷狗/咪咕各 2 首，320k 档）；汽水单平台版榜单亦通（4 榜、详情
+ *   30 首、FLAC 整曲）；回归 5 平台+汽水锚点 6/6 全整曲。排行榜代码自
+ *   v1.1.0 已有，本次为首次全量复验并定版；功能代码与 v1.1.7 完全一致，
+ *   搜索/播放/歌词逻辑未动。内部 version 仍 2.0.0。
  * ================================================================
+ * v1.1.7（2026-12-08）：修酷我取链（接 v1.1.6）——v1.1.6 的三轮重试没修掉：
+ *   带日志复核发现，插件对念心地址量到 10,792,943 整曲、数秒后同一地址再量
+ *   却是 76,766 字节短片（6 次取链里 2 次）：念心 kw.php 同一个地址每次取都
+ *   可能落到不同文件，只验 php 地址不够。修法：跟随重定向取最终直链再验大小、
+ *   返回的也是最终直链（酷我 CDN，与网易/酷狗现成直链同款）；海棠 kw.php
+ *   同法处理（其落点稳定，7 分钟 60 次全整曲）。只动合集版与酷我单平台版，
+ *   其余平台/汽水版未动。内部 version 仍 2.0.0。
+ * v1.1.6（2026-12-08）：修酷我取链——当日 15:38 复测发现念心 kw.php
+ *   间歇返回约 13 秒的 AAC 短片（76,766 字节；连测 10 次里 5 次），属变相试听；
+ *   另有一次两家同时出小文件、插件把 76KB 残链当 fallback 交了出去（单平台版
+ *   冒烟 1 次、跟进确认 5 次里 1 次）。修法：两条直链（念心+海棠）各跑 3 轮
+ *   再认命，单轮两家同时坏的概率已很低，三轮后几乎不可能再撞上残链；<1MB
+ *   坏链过滤与“都坏才返回最大那条”兜底不变。海棠 kw.php 同日连测 10/10 整曲。
+ *   酷狗 Thomas 海棠 standard 档同日亦抖动（5 次里 2 次整曲、3 次接口自报
+ *   “未能获取文件大小”且给出的链 HEAD 不通），但插件已有 3 次重试+320k 兜底，
+ *   合集 kg low 档连调 3/3 均出真 128k 整曲，不用改。只动合集版与酷我单平台版，
+ *   其余平台/汽水版未动。内部 version 仍 2.0.0。
+ * v1.1.5（2026-12-07）：删星海、酷狗换 Thomas 海棠——当日 15:38 复测
+ *   星海 yy/yy1 全站连不上（curl 000、harness 两次重试均无链；同日上午
+ *   10:56 落雪复测时星海还通，15:38 起挂；合集酷狗冒烟亦无链）。
+ *   网易：只剩 Thomas 海棠（2026-12-05 实测 320k 11/11、今日 3/3 整曲）。
+ *   酷我：剩念心 kw.php + 海棠 kw.php 直链（今日均整曲 10,792,943）。
+ *   酷狗：换 Thomas 海棠 kg_song_kw.php，同一后端连调 3 次兜底（单次出链
+ *   约 60%，三发约 94%）；128k 三次不中再取 320k 档兜底（只影响音质，
+ *   不影响能播）；今日实测晴天 exhigh 10,792,943（2/3）、
+ *   lossless 55,397,039 真 FLAC（3/3）、standard 4,317,292（1/3），
+ *   歌名/歌手已核对（晴天/周杰伦），带歌名校验防串歌 + <1MB 坏链过滤。
+ *   其余 tx/mg/汽水未动。内部 version 仍 2.0.0。
+ * v1.1.4（2026-12-06）：删 GD、网易取链换 Thomas 海棠——当日复测
+ *   GD 320k 两次 HTTP 200 无链、flac 两次 503（2026-12-05 落雪复测 GD 亦 503）；
+ *   海棠 wy_song_kw.php 实测整曲（温柔 386538：320k 10,794,885 /
+ *   flac 35,536,923 / 128k 4,317,980，与 GD/星海同一文件大小一致）。
+ *   星海 yy/yy1 保留作后备；其余四平台未动。内部 version 仍 2.0.0。
+ * v1.1.3（2026-12-03）：修串歌（37 首 × 五平台全查结论，见
+ *   ~/workspace/musicfree-collect/mismatch-check-2026-12-03.md）：
+ *   1. 咪咕取链改用搜索时已保存的直链（_mgUrl，搜到的就是哪条就播
+ *      哪条）；没有已存直链时按“歌名+歌手”重查 oiapi（n=1..3 并行），
+ *      校验返回的歌名/歌手与所点结果一致，不一致就换下一条、绝不把
+ *      错的硬放出来（oiapi 没有 id 查询接口，msg 传 contentId 会返回
+ *      别的歌，实测确认；咪咕官方 listen 接口本机被 440001 地区限制，
+ *      不作取链用）。
+ *   2. 咪咕搜索标题清洗：查询前去掉歌名里的 # 后缀（温柔
+ *      #MaydayBlue20th 会导致 oiapi 空回、无链）；搜索结果里歌手与
+ *      查询歌手不符（消愁/七月的柿子、像我这样的人/姜育恒、青花/晚风
+ *      携来曲调）、歌名与查询歌名不符（七里香/我的地盘、曹操/波间带）、
+ *      标题含伴奏（红豆伴奏）的直接过滤掉，不再显示。
+ *   3. 搜索排序原唱优先（五平台通用）：标题完全等于歌名且歌手完全
+ *      等于查询歌手的排前面；歌手只是部分一致（合唱、翻唱合唱，如
+ *      泡沫/张新航&邓紫棋、光年之外/邓紫棋&艾热）排在原唱后面；标题含
+ *      DJ/3D环绕/Live/Remix/翻唱/Cover/女声版/治愈版/低频公益版/伴奏/
+ *      钢琴版/八音盒、或歌手与查询歌手不符的再往后排（没有原唱可选时
+ *      仍保留，只降序）。注意：七里香的周杰伦原唱目前不在网易
+ *      cloudsearch 返回的 20 条里（全是翻唱/钢琴版/伴奏版，web 搜索
+ *      接口已加密不可用），排序变不出原唱，这一项未通过、如实记录。
+ *   4. QQ 取链加大小校验：拿到链接后先 HEAD 探大小，<1KB（巡回寺
+ *      间歇返回的 224 字节空壳）就换下一个后端；再加一道时长校验，
+ *      大小不到整曲 320k 预期 20% 的也换（长青/Kuwo 边缘偶尔返回
+ *      76KB 左右的残片，2026-12-03 实测；巡回寺 192k m4a 约 60%、
+ *      128k 约 40%，都放行）。三家同时坏时跑第二遍重调（Vkeys/
+ *      长青每次调用结果都可能变），两遍都没可用链接才返回 null。
+ *   5. 酷我取链加大小校验：<1MB 的坏链换下一个后端；都坏时返回其中
+ *      最大的那条，不返回空。
+ *   6. 咪咕 320k 探测失败时多重试一次再回落 128k。
+ *   她的睫毛不用单独修（本是周杰伦的歌）。
+ *   内部 version 仍 2.0.0。
+ * v1.1.2（2026-12-03）：修搜索结果显示——网易云搜索切到 cloudsearch 后
+ *   formatSongWy 没跟上新字段，歌手/专辑全空（20/20）；改读 ar/al/dt。
+ *   QQ 专辑字段是对象，之前直接拼出 [object Object]；改取 album.name。
+ *   合集版 QQ 搜索加上 soso 兜底（musicu.fcg 间歇返回 code 2001 空结果，
+ *   单平台版早有此兜底，合集版漏了）。取链后端未动。内部 version 仍 2.0.0。
+ * v1.1.1（2026-12-03）：删长青 wy1——当日复测 320k/flac 间歇返回
+ *   0.46MB（481,115 字节）试听，5 次探针 3 次试听；网易只剩 GD +
+ *   星海 yy/yy1 三条，均实测整曲（320k 10,794,885 / flac 35,536,923）。
+ *   无可用替代后端（海棠 wy 各档皆试听、Meting 空回、Vkeys 无网易
+ *   端点、念心无 wy.php）；其余四平台未动。内部 version 按约定写 2.0.0。
  * ⚠️ MusicFree 专用，不是落雪（LX Music）音源，千万不要导入落雪！
  *    落雪音源在 ~/workspace/lx-music-crawler/merged/，
  *    文件名是 xixi-merged-vX.js；本文件只能导入 MusicFree App。
@@ -18,7 +180,7 @@
  *   歌曲自带 _source（wy/tx/kw/kg/mg，给插件分发取链用）和
  *   platform（"网易云音乐"/"QQ音乐"/"酷我"/"酷狗"/"咪咕音乐"，给人看的）。
  *   想只用某一个平台，就导 single/ 下的五个单平台版
- *   （xixi-musicfree-wy/tx/kw/kg/mg-v1.1.0.js），每个文件只含一个平台。
+ *   （single/ 目录，网易单平台版最新 v1.1.8，酷我单平台版最新 v1.1.9，酷狗最新 v1.1.6，QQ 最新 v1.1.5，咪咕最新 v1.1.3），每个文件只含一个平台。
  *
  * v1.1.0 新增（v1.0.0 只有搜索+播放）：
  *   - 歌词 getLyric：五平台都有。网易/QQ/酷狗 2026-12-01 实测通；
@@ -34,14 +196,20 @@
  *     咪咕歌单导入需登录 Cookie，未提供时会明确报错）。
  *
  * 取链后端（v1.0.0 同款，全部 2026-12-01 实测通整曲，不要换）：
- *   wy：星海GD、星海主/yy1、长青wy1（仅 320k/flac）
- *   tx：巡回寺、落月v3（仅 320k）、Vkeys无损（flac 时优先）、长青QQ（仅 320k/flac）
- *   kw：星海kwplay（yy/yy1）、念心 kw.php 直链、海棠 kw.php 直链
- *   kg：星海主/yy1
+ *   wy：Thomas 海棠（星海 yy/yy1 已删，v1.1.5 见文件头；GD 已删，v1.1.4；长青wy1 已删，v1.1.1）
+ *   tx：Vkeys（无损 flac 优先；quality=8 真 320k，128k 请求亦走此条回
+ *     320k 整曲）、长青QQ、巡回寺（v1.1.13 起 Vkeys 前置、巡回寺降兜底；
+ *     tang 已删，2026-12-14/15 连续两天空回复全灭）
+ *   kw：念心 kw.php 直链、海棠 kw.php 直链、海棠镜像 kw.php 直链（v1.1.10 新增；
+ *     星海kwplay 已删，v1.1.5 见文件头；念心间歇返 13 秒短片且同一地址每次
+ *     落点不同，v1.1.7 起跟随重定向取最终直链再验大小）
+ *   kg：Thomas 海棠 kg_song_kw.php 主域名连调 3 次 + 海棠镜像兜底（v1.1.10 新增；
+ *     星海主/yy1 已删，v1.1.5 见文件头）
  *   mg：溯音 oiapi（128k；320k 派生；flac 回落真 320k，绝不返回假链）
  * 没有放进来的（实测无效/试听/串歌，勿再加）：
- *   Meting 网易/酷我、海棠网易、Tonzhon、lmb520、yunzhiapi、
- *   ikunshare / cenguigui、zrcdy、海棠 kg/kw/mg、简云 vsaa、Huibq、lerd。
+ *   Meting 网易/酷我、海棠旧 wy.php（各档皆试听；新 wy_song_kw.php 已进 v1.1.4）、
+ *   Tonzhon、lmb520、yunzhiapi、
+ *   ikunshare / cenguigui、zrcdy、海棠旧 kgqq/kg.php（404/201；新 kg_song_kw.php 已进 v1.1.5）、简云 vsaa、Huibq、lerd。
  *
  * 实测锚点（2026-12-01，完整 HEAD 验 Content-Length）：
  *   wy 温柔 320k 10,794,885 / flac 35,536,923；tx 晴天 320k 6,519,764 /
@@ -73,7 +241,8 @@ const TIMEOUT = 8000;
 
 /* MusicFree 音质档位 → 本插件内部档位 */
 const MF_TO_Q = { low: "128k", standard: "320k", high: "flac", super: "flac" };
-const GD_BR = { flac: "999", "320k": "320", "128k": "128" };
+/* Thomas 海棠 wy_song_kw.php 档位：flac→lossless / 320k→exhigh / 128k→standard */
+const THOMAS_LEVEL = { flac: "lossless", "320k": "exhigh", "128k": "standard" };
 
 const enc = (s) => encodeURIComponent(String(s == null ? "" : s));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -214,6 +383,227 @@ async function probeAudio(url, wantFlac) {
   }
 }
 
+/* HEAD 探文件大小（字节）：QQ 巡回寺间歇返回 224 字节空壳用。
+   拿不到大小返回 0（未知，不拦截）；只拦截明确很小的坏链。 */
+async function headSize(url) {
+  try {
+    const res = await axios.head(url, {
+      headers: { "User-Agent": UA }, timeout: 5000, validateStatus: () => true,
+    });
+    const h = res.headers || {};
+    const len = parseInt(h["content-length"] || h["Content-Length"] || "0", 10);
+    if (len > 0) return len;
+  } catch (e) { /* 走 Range 兜底 */ }
+  try {
+    const res = await axios.get(url, {
+      headers: { "User-Agent": UA, Range: "bytes=0-0" },
+      timeout: 5000, validateStatus: () => true,
+    });
+    const h = res.headers || {};
+    const cr = String(h["content-range"] || h["Content-Range"] || "");
+    const m = /\/(\d+)\s*$/.exec(cr);
+    if (m) return parseInt(m[1], 10) || 0;
+  } catch (e) { /* 拿不到 */ }
+  return 0;
+}
+
+/* ---------- 星海后端（v1.1.11 新增，网易/酷我/酷狗链尾兜底） ----------
+   yy.kxwa.top/lx/api/（星海 v3.2.23 自有后端）。令牌服务器匿名签发：
+   token.php?device_id=随机串，5 分钟有效，无需密钥/卡密；请求带
+   X-Token 头，令牌与 IP 不符时刷新一次重试。2026-12-13 实测整曲：
+   网易 VIP 歌江南/成都/修炼爱情 320k 整曲、温柔 flac 33.89MB；
+   酷狗晴天 320k/flac 整曲（酷狗官方 CDN）；酷我晴天 320k/flac 整曲。
+   星海 QQ 上游 503、咪咕 404，不加。独立运营方，与海棠无关。 */
+const XH_BASE = "https://yy.kxwa.top/lx/api/";
+const XH_CLIENT = "XingHaiMusicSource/v3.2.23 (Android)";
+let xhDeviceId = "";
+let xhToken = "";
+let xhTokenAt = 0;
+
+async function xhFetchToken() {
+  if (!xhDeviceId) {
+    xhDeviceId = "lx-online-" + Math.random().toString(36).slice(2, 8) +
+      Date.now().toString(36).slice(-4);
+  }
+  const body = toObj(await getJsonOk(
+    XH_BASE + "token.php?device_id=" + enc(xhDeviceId),
+    { headers: { "User-Agent": "lx-music", "X-Client": XH_CLIENT }, timeout: 6000 }
+  ));
+  const tk = body && body.data && body.data.token;
+  if (typeof tk !== "string" || !tk) throw new Error("星海令牌获取失败");
+  xhToken = tk;
+  xhTokenAt = Date.now();
+  return tk;
+}
+
+/* 星海取链：platform=wy/kw/kg，返回直链或 null（<1MB 坏链直接拒） */
+async function xinghaiUrl(platform, song, q) {
+  let url;
+  if (platform === "kg") {
+    url = XH_BASE + "?source=kg&quality=" + enc(q) + "&songmid=&albumId=" +
+      enc(song.albumId || "") + "&mainHash=" + enc(song.id) + "&hash=" + enc(song.id);
+  } else {
+    url = XH_BASE + "?source=" + platform + "&name=" + enc(song.title || "") +
+      "&singer=" + enc(song.artist || "") + "&songmid=" + enc(song.id) +
+      "&interval=&albumName=&quality=" + enc(q);
+  }
+  const doGet = async () => {
+    if (!xhToken || Date.now() - xhTokenAt > 4 * 60 * 1000) await xhFetchToken();
+    return toObj(await getJsonOk(url, {
+      headers: { "User-Agent": "lx-music", "X-Token": xhToken, "X-Client": XH_CLIENT },
+    }));
+  };
+  let body = await doGet();
+  const auth = body && body.auth;
+  if (auth && (auth.tk_mismatch === true || auth.tk_error || auth.device_id === "untrusted-token")) {
+    await xhFetchToken();
+    body = await doGet();
+  }
+  if (!body || (body.code !== 200 && body.code !== "200")) return null;
+  const u = typeof body.url === "string" ? body.url.trim() : "";
+  if (!isUrl(u)) return null;
+  const sz = await headSize(u);
+  if (sz > 0 && sz < 1048576) return null;
+  return u;
+}
+
+
+/* ---------- 栖杰 / bileizhen 网易后端（v1.1.12 新增） ----------
+   两家都是 302 跳网易官方 CDN 的重定向型接口，独立运营方。
+   栖杰 Meting api.qijieya.cn/meting/?server=netease&type=url&br=&id=
+   （br 128/320/999，999 出真 FLAC）；bileizhen
+   api.bileizhen.top/api/netease?id=&level=（level 同 THOMAS_LEVEL）。
+   2026-12-14 实测：温柔 320k 两家均 3/3 整曲 10,794,885、flac 真
+   FLAC 35,536,923；VIP 歌《江南》320k 整曲 10,720,697。
+   返回接口地址本身（播放器跟随 302），但先用 headSize 验最终落点
+   总量过门槛才返回：试听 481,115 过不了，上游退化时自动落下一条。 */
+const WY_REDIRECT_MIN = { "128k": 1000000, "320k": 2000000, flac: 5000000 };
+async function wyRedirectUrl(apiUrl, q) {
+  const sz = await headSize(apiUrl);
+  if (sz >= (WY_REDIRECT_MIN[q] || 2000000)) return apiUrl;
+  return null;
+}
+const QIJIEYA_BR = { "128k": "128", "320k": "320", flac: "999" };
+
+/* ---------- animemusic 酷我后端（v1.1.12 新增） ----------
+   animemusic.bzxhkj.com/v1/index.php/music/url（公开接口，空 key）。
+   只接酷我腿：晴天 320k 4/4 整曲 10,792,943（酷我官方 CDN 直链）。
+   其网易/酷狗腿只是转指念心死链（wy.php 522、kg.php 404），不采用。
+   返回的直链仍走酷我现成的跟随重定向+大小校验。 */
+async function animemusicKwUrl(id, q) {
+  const res = await axios.post(
+    "https://animemusic.bzxhkj.com/v1/index.php/music/url?key=",
+    { source: "kw", musicId: String(id), quality: q === "flac" ? "flac" : "320k" },
+    {
+      headers: { "User-Agent": "lx-music-desktop/2.10.1", "X-Api-Key": "", "Content-Type": "application/json" },
+      timeout: TIMEOUT,
+      validateStatus: () => true,
+    }
+  );
+  const d = toObj(res && res.data);
+  const u = d && d.code === 200 && typeof d.url === "string" ? d.url.trim() : "";
+  return isUrl(u) && u.indexOf("kuwo.cn") >= 0 ? u : null;
+}
+
+/* ---------- 串歌防护（v1.1.3）：原唱优先排序 + 咪咕校验 ---------- */
+
+/* 去掉标题里的 #... 后缀（咪咕返回的标题常带 #MaydayBlue20th 这类标签，
+   拿它去查 oiapi 会直接空回） */
+function cleanHashSuffix(s) {
+  return String(s || "").replace(/[#＃].*$/, "").trim();
+}
+
+/* 供比较用的歌名底本：去 # 后缀、去括号内容、去空格、转小写 */
+function baseTitle(s) {
+  return cleanHashSuffix(s)
+    .replace(/[（(][^）)]*[）)]/g, "")
+    .replace(/[\s　·•・\-–—_]/g, "")
+    .toLowerCase();
+}
+
+/* 歌手归一化：去空格和点，转小写（G.E.M.邓紫棋 → gem邓紫棋） */
+function normArtist(s) {
+  return String(s || "").replace(/[\s　·•・.]/g, "").toLowerCase();
+}
+
+/* 两个歌手是否同一人/同一组：完全相等、互相包含、或分词后有交集。
+   一方为空时返回 false（调用方只在双方都有时才校验）。 */
+function singersMatch(a, b) {
+  const na = normArtist(a), nb = normArtist(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0) return true;
+  const ta = na.split(/[&、\/，,、＆+]/).filter(Boolean);
+  const tb = nb.split(/[&、\/，,、＆+]/).filter(Boolean);
+  return ta.some((x) => tb.indexOf(x) >= 0);
+}
+
+/* 从“歌名 歌手”格式的关键词里拆出歌名和歌手；只有一段时 singer 为空 */
+function parseSongSinger(keyword) {
+  const parts = String(keyword || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return { song: parts.slice(0, -1).join(" "), singer: parts[parts.length - 1] };
+  }
+  return { song: parts[0] || "", singer: "" };
+}
+
+/* 标题里的“非原唱”标记：排序时往后排（不直接删，没有原唱可选时仍保留） */
+const BAD_VERSION_RE = /dj|3d环绕|live|remix|翻唱|cover|女声版|治愈版|低频公益|伴奏|纯音乐|instrumental|karaoke|8d|环绕|piano ver|钢琴版|八音盒/i;
+
+/* 歌手匹配程度：0=完全一致（原唱）/1=部分一致（合唱、翻唱合唱）/3=不一致。
+   “G.E.M.”前缀先去掉再比（G.E.M.邓紫棋就是邓紫棋）。 */
+function artistScore(itemArtist, wantSinger) {
+  if (!wantSinger) return 0;
+  const stripGem = (s) => normArtist(s).replace(/^gem/, "");
+  const na = stripGem(itemArtist), nb = stripGem(wantSinger);
+  if (!na || !nb) return 0;
+  if (na === nb) return 0;
+  const ta = na.split(/[&、\/，,、＆+]/).filter(Boolean);
+  const tb = nb.split(/[&、\/，,、＆+]/).filter(Boolean);
+  if (ta.some((x) => tb.indexOf(x) >= 0)) return 1;
+  if (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0) return 1;
+  return 3;
+}
+
+/* 原唱优先排序：标题完全等于歌名且歌手完全等于查询歌手的排前面；
+   歌手只是部分一致（合唱、翻唱合唱，如泡沫/张新航&邓紫棋）排在原唱
+   后面；标题含非原唱标记、或歌手与查询歌手不符的再往后排；
+   没有原唱可选时相对顺序不变、仍保留。keyword 为“歌名 歌手”格式
+   （歌手在最后一段）。 */
+function sortOriginalFirst(items, keyword) {
+  if (!Array.isArray(items) || items.length < 2) return items || [];
+  const { song, singer } = parseSongSinger(keyword);
+  const wantBase = baseTitle(song);
+  const scored = items.map((it, i) => {
+    const tBase = baseTitle(it.title || "");
+    const titleExact = !!wantBase && tBase === wantBase;
+    const titleContains = !!wantBase && !titleExact && tBase.indexOf(wantBase) >= 0;
+    const aScore = artistScore(it.artist || "", singer);
+    let score;
+    if (titleExact) score = aScore;
+    else if (titleContains) score = 3 + aScore;
+    else score = 5 + aScore;
+    if (BAD_VERSION_RE.test(it.title || "")) score += 2;
+    return { it: it, i: i, score: score };
+  });
+  scored.sort((a, b) => (a.score - b.score) || (a.i - b.i));
+  return scored.map((x) => x.it);
+}
+
+/* 咪咕 oiapi 记录校验：返回的歌名/歌手必须与所点结果一致。
+   wantTitle/wantSinger 是所点结果的标题/歌手（标题先清 # 后缀）。 */
+function mgRecordMatches(d, wantTitle, wantSinger) {
+  if (!d || !d.url) return false;
+  const song = d.song || d.title || d.songName || "";
+  const singer = d.singer || d.artist || "";
+  // 伴奏/纯音乐：除非用户点的本身就是伴奏，否则一律不要
+  if (/伴奏|纯音乐|instrumental|karaoke/i.test(song) &&
+      !/伴奏|纯音乐/i.test(wantTitle || "")) return false;
+  if (wantTitle && baseTitle(song) !== baseTitle(wantTitle)) return false;
+  if (wantSinger && !singersMatch(singer, wantSinger)) return false;
+  return true;
+}
+
 // ==== @platform:wy ====
 // ---------- 网易云音乐 ----------
 // 平台显示名（人看的）/ _source（插件内部分发用）
@@ -224,12 +614,15 @@ function wyTag(s) {
 }
 
 function formatSongWy(s) {
+  // cloudsearch/pc 返回 ar/al/dt；旧 web 搜索返回 artists/album/duration，两套都认
+  const artists = s.artists || s.ar || [];
+  const album = s.album || s.al || {};
   return wyTag({
     id: String(s.id),
     title: s.name || "",
-    artist: ((s.artists || []).map((a) => a.name).join("、")) || "",
-    album: (s.album || {}).name || "",
-    artwork: (s.album || {}).picUrl || "",
+    artist: (artists.map((a) => a.name).join("、")) || "",
+    album: album.name || "",
+    artwork: album.picUrl || "",
     duration: s.duration || s.dt || 0,
   });
 }
@@ -244,30 +637,34 @@ async function searchWy(keyword, page) {
     { Referer: "https://music.163.com/" }
   );
   const songs = (data && data.result && data.result.songs) || [];
-  return songs.map(formatSongWy);
+  return sortOriginalFirst(songs.map(formatSongWy), keyword);
 }
 
 async function getMediaSourceWy(song, q) {
   const id = song.id;
   const steps = [
     async () => pickUrl(await getJson(
-      "https://music-api.gdstudio.xyz/api.php?types=url&source=netease&id=" +
-      enc(id) + "&br=" + (GD_BR[q] || "320"))),
+      "https://musicapi.haitangw.net/music/wy_song_kw.php?id=" +
+      enc(id) + "&type=json&level=" + (THOMAS_LEVEL[q] || "exhigh"))),
+    // v1.1.9：海棠镜像域名兜底（同运营方，主域名挂了切这个；
+    // 2026-12-11 实测温柔整曲 code 200）。
     async () => pickUrl(await getJson(
-      "https://yy.zddyr.top/lx/api/?source=netease&songmid=" + enc(id) +
-      "&quality=" + enc(q))),
-    async () => pickUrl(await getJson(
-      "https://yy1.zddyr.top/lx/api/?source=netease&songmid=" + enc(id) +
-      "&quality=" + enc(q))),
-    // 长青wy1：仅 320k/flac；128k 档返回 0.46MB 试听，绝不用它
-    async () => {
-      if (q !== "320k" && q !== "flac") return null;
-      const b = await getJson(
-        "http://175.27.166.236/wy1/wy.php?id=" + enc(id) +
-        "&level=" + (q === "flac" ? "lossless" : "exhigh"));
-      if (!b || (b.code !== 200 && b.code !== "200")) return null;
-      return b.data && b.data.url;
-    },
+      "https://music.haitangw.cc/music/wy_song_kw.php?id=" +
+      enc(id) + "&type=json&level=" + (THOMAS_LEVEL[q] || "exhigh"))),
+    // v1.1.11：星海独立后端兜底（2026-12-13 实测 VIP 整曲，见星海模块注释）。
+    async () => xinghaiUrl("wy", song, q),
+    // v1.1.12：栖杰 Meting 独立后端兜底（2026-12-14 实测 VIP 整曲，带大小门槛）。
+    async () => wyRedirectUrl(
+      "https://api.qijieya.cn/meting/?server=netease&type=url&br=" +
+      (QIJIEYA_BR[q] || "320") + "&id=" + enc(id), q),
+    // v1.1.12：bileizhen 独立后端兜底（2026-12-14 实测 VIP 整曲，带大小门槛）。
+    async () => wyRedirectUrl(
+      "https://api.bileizhen.top/api/netease?id=" + enc(id) +
+      "&level=" + (THOMAS_LEVEL[q] || "exhigh"), q),
+    // v1.1.5：星海 yy/yy1 已删（2026-12-07 复测全站连不上，curl 000），勿加回。
+    // v1.1.4：GD 已删（2026-12-06 复测：320k 无链、flac 503；2026-12-10
+    //   曾验活 5/5，2026-12-11 又全挂：xyz 521、org 断连），勿加回。
+    // v1.1.1：长青wy1 已删（2026-12-03 间歇返回 0.46MB 试听），勿加回。
   ];
   for (const step of steps) {
     try {
@@ -428,7 +825,7 @@ function toTrackTx(it) {
     songmid: String(mid || ""),
     title: title,
     artist: joinArtists(src.singer),
-    album: src.albumname || src.album || "",
+    album: src.albumname || (src.album && src.album.name) || (typeof src.album === "string" ? src.album : "") || "",
     albummid: albummid,
     artwork: toArtworkFromAlbumMid(albummid),
     duration: dur || 0,
@@ -436,15 +833,46 @@ function toTrackTx(it) {
 }
 
 async function searchTx(keyword, page) {
-  const data = await postJson("https://u.y.qq.com/cgi-bin/musicu.fcg", {
-    req_1: {
-      method: "DoSearchForQQMusicDesktop",
-      module: "music.search.SearchCgiService",
-      param: { num_per_page: 20, page_num: page, query: keyword, search_type: 0 },
-    },
-  }, { referer: "https://y.qq.com", Cookie: "uin=" });
-  const list = (((data || {}).req_1 || {}).data || {}).body?.song?.list || [];
-  return list.map(toTrackTx).filter(Boolean);
+  // v1.1.2：musicu.fcg 间歇返回 code 2001 空结果，0 结果时改走老接口
+  // c.y.qq.com/soso 兜底（单平台版 v1.1.1 早有此兜底，合集版漏了）。
+  let list = [];
+  try {
+    const data = await postJson("https://u.y.qq.com/cgi-bin/musicu.fcg", {
+      req_1: {
+        method: "DoSearchForQQMusicDesktop",
+        module: "music.search.SearchCgiService",
+        param: { num_per_page: 20, page_num: page, query: keyword, search_type: 0 },
+      },
+    }, { referer: "https://y.qq.com", Cookie: "uin=" });
+    list = (((data || {}).req_1 || {}).data || {}).body?.song?.list || [];
+  } catch (e) { /* 走兜底 */ }
+  if (list.length) return sortOriginalFirst(list.map(toTrackTx).filter(Boolean), keyword);
+  try {
+    const d2 = await getJson(
+      "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp?g_tk=5381&uin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=h5&needNewCode=1&w=" + enc(keyword) +
+      "&zhidaqu=1&catZhida=1&t=0&flag=1&ie=utf-8&sem=1&aggr=0&perpage=20&n=20&p=" + page + "&remoteplace=txt.mqq.all",
+      { headers: { Referer: "https://y.qq.com" } }
+    );
+    const list2 = ((d2 && d2.data && d2.data.song) || {}).list || [];
+    if (list2.length) return sortOriginalFirst(list2.map(toTrackTx).filter(Boolean), keyword);
+  } catch (e) { /* 走 Vkeys 搜索兜底 */ }
+  // v1.1.13：Vkeys 搜索第三兜底（官方两条都空时才走）。2026-12-15
+  // 测试机出口实测 musicu code 2001 空回、soso HTTP 500 空回，Vkeys
+  // search/song 实测晴天/周杰伦 songMID 0039MnYb0qxYhV 首位整曲
+  // 可取链；官方正常时不触发，行为不变。
+  try {
+    const d3 = await getJson(
+      "https://api.vkeys.cn/music/tencent/search/song?keyword=" + enc(keyword) + "&page=" + page);
+    const list3 = (d3 && d3.code === 0 && d3.data && d3.data.list) || [];
+    return sortOriginalFirst(list3.map((it) => toTrackTx({
+      songmid: it.songMID,
+      songname: it.title,
+      singer: (it.singerList && it.singerList.length) ? it.singerList : it.singer,
+      albumname: it.album,
+      interval: it.interval,
+      albummid: (String(it.cover || "").match(/M000([A-Za-z0-9]+)\.jpg/) || [])[1] || "",
+    })).filter((t) => t && t.songmid), keyword);
+  } catch (e) { return []; }
 }
 
 async function getMediaSourceTx(song, q) {
@@ -454,34 +882,61 @@ async function getMediaSourceTx(song, q) {
     return pickUrl(await getJson(
       "https://api.vkeys.cn/music/tencent/song/link?mid=" + enc(mid)));
   };
+  // v1.1.13：Vkeys q8 前置且放宽到 128k（巡回寺 522 连续多日、单次
+  // 失败约 11 秒，Vkeys 同期 1.2–3.8 秒出真 320k；tang 删除后 128k
+  // 原只剩巡回寺一条，128k 请求回 320k 整曲属升级）。返回带 songMID
+  // 时须与所点 mid 一致，防串歌。
+  const vkeys320 = async () => {
+    const b = await getJson(
+      "https://api.vkeys.cn/music/tencent/song/link?mid=" + enc(mid) + "&quality=8");
+    if (b && b.code === 0 && b.data && isUrl(b.data.url)) {
+      if (b.data.songMID && String(b.data.songMID) !== String(mid)) return null;
+      return b.data.url;
+    }
+    return pickUrl(b);
+  };
   const xunhuisi = async () => {
     const b = await getJson(
       "https://api.xunhuisi.store/API/QQMusic/Song.php?mid=" + enc(mid) + "&type=json");
     return (b && typeof b.music_url === "string" && isUrl(b.music_url))
       ? b.music_url.trim() : pickUrl(b);
   };
-  const steps = q === "flac" ? [vkeysFlac, xunhuisi] : [xunhuisi];
-  steps.push(
-    async () => {
-      if (q !== "320k") return null;
-      const b = await getJson(
-        "https://api.vkeys.cn/music/tencent/song/link?mid=" + enc(mid) + "&quality=8");
-      return (b && b.code === 0 && b.data && isUrl(b.data.url)) ? b.data.url : pickUrl(b);
-    },
-    async () => {
-      if (q !== "320k" && q !== "flac") return null;
-      const b = await getJson(
-        "http://175.27.166.236/kgqq1/qq.php?id=" + enc(mid) +
-        "&type=json&level=" + (q === "flac" ? "lossless" : "exhigh"));
-      if (!b || (b.code !== 200 && b.code !== "200")) return null;
-      return b.data && b.data.url;
-    },
-  );
-  for (const step of steps) {
-    try {
-      const url = await step();
-      if (isUrl(url)) return { url: url.trim() };
-    } catch (e) { /* 换下一条 */ }
+  const changqing = async () => {
+    const b = await getJson(
+      "http://175.27.166.236/kgqq1/qq.php?id=" + enc(mid) +
+      "&type=json&level=" + (q === "flac" ? "lossless" : "exhigh"));
+    if (!b || (b.code !== 200 && b.code !== "200")) return null;
+    return b.data && b.data.url;
+  };
+  // v1.1.13 顺序（按档位质量排，真 320k/无损在前、192k m4a 兜底）：
+  // flac：Vkeys 无损 → 长青 lossless → 巡回寺 → Vkeys 320k（最后兜底保能播）
+  // 320k：Vkeys q8 → 长青 exhigh → 巡回寺
+  // 128k：Vkeys q8（回 320k 整曲）→ 巡回寺 → 长青 exhigh
+  // tang 已删除（tang.api.s01s.cn 2026-12-14/15 连续两天空回复全灭，
+  // 其 sq/hq/standard 档位由上述三家覆盖，见 v1.1.13 changelog）。
+  const steps = q === "flac" ? [vkeysFlac, changqing, xunhuisi, vkeys320]
+    : q === "128k" ? [vkeys320, xunhuisi, changqing]
+    : [vkeys320, changqing, xunhuisi];
+  // v1.1.3：巡回寺间歇返回 224 字节空壳、长青偶尔返回 76KB 残片，
+  //   三家后端同时坏时会无链；跑两遍（第二遍重新调各后端，Vkeys/
+  //   长青的结果每次调用都可能变，巡回寺的 vkey 固定不变），
+  //   两遍都没可用链接才返回 null。
+  for (let pass = 0; pass < 2; pass++) {
+    for (const step of steps) {
+      try {
+        const url = await step();
+        if (!isUrl(url)) continue;
+        // 大小校验：<1KB（224 字节空壳）或不到整曲 320k 预期 20%
+        // （76KB 残片）就换下一个后端；巡回寺 192k m4a 约 60%、
+        // 128k 约 40%，都放行。
+        const sz = await headSize(url.trim());
+        const durS = (song.duration || 0) / 1000;
+        const minOk = durS > 0 ? Math.round(durS * 8000) : 1024;
+        if (sz > 0 && sz < minOk) continue;
+        return { url: url.trim() };
+      } catch (e) { /* 换下一条 */ }
+    }
+    if (pass === 0) await sleep(300);
   }
   return null;
 }
@@ -648,12 +1103,12 @@ async function searchKw(keyword, page) {
     { headers: { "User-Agent": "Mozilla/5.0", Referer: "https://www.kuwo.cn/" } }
   );
   const list = (data && data.abslist) || [];
-  return list.map((r) => kwTag({
+  return sortOriginalFirst(list.map((r) => kwTag({
     id: String(r.MUSICRID || "").replace(/^MUSIC_/, ""),
     title: decodeHtml(r.NAME),
     artist: decodeHtml(r.ARTIST),
     album: decodeHtml(r.ALBUM || ""),
-  }));
+  })), keyword);
 }
 
 async function getMediaSourceKw(song, q) {
@@ -661,20 +1116,7 @@ async function getMediaSourceKw(song, q) {
   const name = song.title || "";
   const singer = song.artist || "";
   const steps = [
-    async () => {
-      const b = await getJson(
-        "https://yy.zddyr.top/lx/api/?source=kw&name=" + enc(name) +
-        "&singer=" + enc(singer) + "&songmid=" + enc(id) + "&quality=" + enc(q));
-      if (!b || (b.code !== 200 && b.code !== "200")) return null;
-      return b.url || (b.data && b.data.url) || null;
-    },
-    async () => {
-      const b = await getJson(
-        "https://yy1.zddyr.top/lx/api/?source=kw&name=" + enc(name) +
-        "&singer=" + enc(singer) + "&songmid=" + enc(id) + "&quality=" + enc(q));
-      if (!b || (b.code !== 200 && b.code !== "200")) return null;
-      return b.url || (b.data && b.data.url) || null;
-    },
+    // v1.1.5：星海 kwplay yy/yy1 已删（2026-12-07 复测全站连不上，curl 000），勿加回。
     // 念心 / 海棠 kw.php 是直链：地址本身就是音频，MusicFree 直接播它
     async () => {
       if (q !== "320k" && q !== "flac") return null;
@@ -684,14 +1126,93 @@ async function getMediaSourceKw(song, q) {
       if (q !== "320k" && q !== "flac") return null;
       return "https://musicapi.haitangw.net/music/kw.php?type=mp3&id=" + enc(id) + "&level=exhigh";
     },
+    // v1.1.10：海棠镜像域名兜底（同运营方，念心+海棠主域名都出不来
+    // 整曲时切这个；2026-12-11 实测晴天 rid 228908 落酷我 CDN 整曲
+    // 10,792,943）。与前两条同法：跟随重定向取最终直链再验大小。
+    async () => {
+      if (q !== "320k" && q !== "flac") return null;
+      return "https://music.haitangw.cc/music/kw.php?type=mp3&id=" + enc(id) + "&level=exhigh";
+    },
+    // v1.1.11：星海独立后端兜底（2026-12-13 实测晴天 320k/flac 整曲；
+    // 返回的是最终直链，仍走 resolveFinal+大小校验）。
+    async () => {
+      if (q !== "320k" && q !== "flac") return null;
+      return xinghaiUrl("kw", song, q);
+    },
+    // v1.1.12：animemusic 独立后端兜底（2026-12-14 实测晴天整曲；
+    // 返回最终直链，仍走 resolveFinal+大小校验）。
+    async () => {
+      if (q !== "320k" && q !== "flac") return null;
+      return animemusicKwUrl(id, q);
+    },
   ];
-  for (const step of steps) {
-    try {
-      const url = await step();
-      if (isUrl(url)) return { url: url.trim() };
-    } catch (e) { /* 换下一条 */ }
+  let fallback = null; // 全部都坏时返回其中最大的那条，不返回空
+  let fallbackSize = -1;
+  // v1.1.7：跟随重定向取最终直链再验大小、返回最终直链。v1.1.6 的三轮重试
+  // 没修掉——带日志复核证实：插件对念心地址量到 10,792,943 整曲，数秒后同
+  // 一地址再量却是 76,766 字节的 13 秒 AAC 短片（6 次取链里 2 次）。念心
+  // kw.php 同一个地址每次取都可能落到不同文件，只验 php 地址不够；必须验
+  // 最终落点，返回的也是最终直链（酷我 CDN，与网易/酷狗现成直链同款）。
+  // 海棠 kw.php 同法处理（其落点稳定，2026-12-08 七分钟 60 次全整曲）。
+  const joinUrl = (base, loc) => {
+    if (/^https?:\/\//i.test(loc)) return loc;
+    const m = /^(https?:\/\/[^\/]+)(\/.*)?$/i.exec(base);
+    if (!m) return null;
+    if (loc.charAt(0) === "/") return m[1] + loc;
+    const dir = (m[2] || "/").replace(/[^\/]*$/, "");
+    return m[1] + dir + loc;
+  };
+  const resolveFinal = async (u) => {
+    let cur = u;
+    for (let i = 0; i < 5; i++) {
+      let res = null;
+      try {
+        // maxRedirects: 0 + validateStatus 全放行：只看 302 的 Location，不下载正文
+        res = await axios.head(cur, {
+          headers: { "User-Agent": UA },
+          timeout: 8000,
+          maxRedirects: 0,
+          validateStatus: () => true,
+        });
+      } catch (e) { return null; }
+      const st = (res && res.status) || 0;
+      if (st >= 300 && st < 400) {
+        const h = res.headers || {};
+        const loc = h.location || h.Location || "";
+        if (!loc) return null;
+        const next = joinUrl(cur, String(loc));
+        if (!next || next === cur) return null;
+        cur = next;
+        continue;
+      }
+      if (st >= 200 && st < 300) return cur;
+      return null;
+    }
+    return null;
+  };
+  // v1.1.6：念心间歇返回约 13 秒的 AAC 短片（76,766 字节，2026-12-08 复测
+  // 10 次里 5 次；另有一次两家同时小文件、插件把 76KB 残链当 fallback 交了出去）。
+  // 两条直链各跑 3 轮再认命：单轮两家同时坏的概率已很低，三轮后几乎不可能再撞上残链。
+  for (let round = 0; round < 3; round++) {
+    for (const step of steps) {
+      try {
+        const url = await step();
+        if (!isUrl(url)) continue;
+        const final = await resolveFinal(url.trim());
+        if (!isUrl(final)) continue;
+        const u = final;
+        // v1.1.3：<1MB 的坏链换下一个后端（现场版小文件主要靠排序修，
+        // 这里只拦明确坏掉的空壳/残链）；都坏时返回最大的那条。
+        const sz = await headSize(u);
+        if (sz > 0 && sz < 1048576) {
+          if (sz > fallbackSize) { fallbackSize = sz; fallback = u; }
+          continue;
+        }
+        return { url: u };
+      } catch (e) { /* 换下一条 */ }
+    }
   }
-  return null;
+  return fallback ? { url: fallback } : null;
 }
 
 /* 歌词：m.kuwo.cn songinfoandlrc。本机实测多次 301“音乐查询失败”（2026-12-01），
@@ -919,7 +1440,7 @@ async function searchKg(keyword, page) {
     { headers: KG_M_HEADERS }
   ));
   const list = ((data || {}).data || {}).info || [];
-  return list.map((r) => kgTag({
+  return sortOriginalFirst(list.map((r) => kgTag({
     id: r.hash, // 酷狗取链用 FileHash 作 songmid/hash
     albumId: r.album_id,
     album_audio_id: r.album_audio_id,
@@ -927,27 +1448,57 @@ async function searchKg(keyword, page) {
     artist: r.singername,
     album: r.album_name || "",
     duration: (r.duration || 0) * 1000,
-  }));
+  })), keyword);
 }
 
 async function getMediaSourceKg(song, q) {
   const hash = song.id;
-  const albumId = song.albumId || "";
-  const qq = { "128k": "128k", "320k": "320k", flac: "flac" }[q] || "320k";
-  const build = (host) =>
-    "https://" + host + "/lx/api/?source=kg&quality=" + enc(qq) +
-    "&songmid=" + enc(hash) + "&albumId=" + enc(albumId) +
-    "&mainHash=" + enc(hash) + "&hash=" + enc(hash);
+  const title = song.title || "";
+  const level = THOMAS_LEVEL[q] || "exhigh";
+  // v1.1.5：星海主/yy1 已删（2026-12-07 复测全站连不上，curl 000），勿加回。
+  // 换 Thomas 海棠 kg_song_kw.php：exhigh 单次出链约 60%（其余 code 200 但
+  // url=None“换源度0%”），故同一后端连调 3 次兜底（三发约 94%）；lossless
+  // 3/3、standard 1/3（2026-12-07 实测晴天：320k 10,792,943 / flac
+  // 55,397,039 / 128k 4,317,292，歌名/歌手已核对）。返回酷我 CDN 直链（换源）。
+  // 128k（standard）三次不中再取 320k（exhigh）兜底：只影响音质，不影响能播
+  // （咪咕 flac 回落真 320k 也是同款做法）。
+  const norm = (t) => String(t || "").toLowerCase().replace(/[(（].*?[)）]/g, "").replace(/[\s·.,\-_!！?？~～'"“”‘’]/g, "");
   const parse = (b) => {
     if (!b || (b.code !== 200 && b.code !== "200")) return null;
-    return b.url || (b.data && b.data.url) || null;
+    const d = b.data || {};
+    if (typeof d.url !== "string" || !/^https?:\/\//.test(d.url) || d.url === "None") return null;
+    if (title && d.name && norm(d.name) !== norm(title)) return null; // 歌名对不上拒收，防串歌
+    return d.url;
   };
-  for (const host of ["yy.zddyr.top", "yy1.zddyr.top"]) {
+  // v1.1.10：主域名连调失败后切海棠镜像域名 kg_song_kw.php 兜底
+  // （同运营方不同域名；2026-12-11 实测晴天 code 200、歌名晴天/
+  // 周杰伦、整曲 10,792,943）。镜像单次成功率与主域名同为约 60%，
+  // 故镜像也调 2 次；standard 档主/镜像都拿不到再取 exhigh 兜底。
+  const MAIN = "https://musicapi.haitangw.net/music/kg_song_kw.php?id=";
+  const MIRROR = "https://music.haitangw.cc/music/kg_song_kw.php?id=";
+  const attempts = [
+    [MAIN, level], [MAIN, level], [MAIN, level],
+    [MIRROR, level], [MIRROR, level],
+  ];
+  if (level === "standard") attempts.push([MAIN, "exhigh"], [MIRROR, "exhigh"]);
+  for (const att of attempts) {
     try {
-      const url = parse(await getJson(build(host)));
-      if (isUrl(url)) return { url: url.trim() };
-    } catch (e) { /* 换下一条 */ }
+      const url = parse(await getJson(
+        att[0] + enc(hash) + "&type=json&level=" + att[1]));
+      if (!isUrl(url)) continue;
+      const u = url.trim();
+      // <1MB 的坏链（试听/残片）换下一次；都坏时返回 null，不返回试听
+      const sz = await headSize(u);
+      if (sz > 0 && sz < 1048576) continue;
+      return { url: u };
+    } catch (e) { /* 换下一次 */ }
   }
+  // v1.1.11：星海独立后端兜底（海棠主+镜像连调都拿不到时走星海；
+  // 2026-12-13 实测晴天 320k 10.29MB/flac 30.17MB，酷狗官方 CDN）。
+  try {
+    const u = await xinghaiUrl("kg", song, q);
+    if (isUrl(u)) return { url: u };
+  } catch (e) { /* 星海也失败就返回 null */ }
   return null;
 }
 
@@ -1213,7 +1764,8 @@ async function miguUpgrade(baseUrl, song, q) {
   const seg320 = baseUrl.replace("MP3_128_16_Stero", "MP3_320_16_Stero");
   if (q === "320k") {
     if (seg320 === baseUrl) return baseUrl;
-    const r = await probeAudio(seg320, false);
+    let r = await probeAudio(seg320, false);
+    if (!r.ok) { await sleep(300); r = await probeAudio(seg320, false); } // v1.1.3：320k 探测失败多重试一次再回落
     return r.ok && ratioOk(r.size, "HQ") ? seg320 : baseUrl;
   }
   if (q === "flac") {
@@ -1236,41 +1788,79 @@ async function miguUpgrade(baseUrl, song, q) {
 }
 
 async function searchMg(keyword) {
-  // 咪咕：溯音 oiapi 按“歌名”查（落雪 v8 同款），一次返回一条；
-  // oiapi 同时返回 contentId，存下来给歌词接口用
+  // 咪咕：溯音 oiapi 按“歌名 歌手”查（落雪 v8 同款），一次返回一条。
+  // v1.1.3：查询前去掉歌名里的 # 后缀；返回的歌名/歌手与查询不符
+  // （错歌/错歌手/翻唱/伴奏）时直接过滤掉，不再把错的显示出来；
+  // oiapi 同时返回 contentId 和直链，存下来给播放（_mgUrl）和歌词用。
+  const { song, singer } = parseSongSinger(keyword);
+  const cleanSong = cleanHashSuffix(song);
+  const q = (cleanSong + (singer ? " " + singer : "")).trim();
+  if (!q) return [];
   const data = await getJson(
-    "https://oiapi.net/api/MiGu_Music?msg=" + enc(keyword) + "&n=1&type=json"
+    "https://oiapi.net/api/MiGu_Music?msg=" + enc(q) + "&n=1&type=json"
   );
   const d = (data && data.data) || null;
   if (!d || !d.url) return [];
+  const retSong = d.song || d.title || d.songName || "";
+  const retSinger = d.singer || d.artist || "";
+  // 伴奏直接不要（除非用户点的本身就是伴奏）
+  if (/伴奏|纯音乐|instrumental|karaoke/i.test(retSong) &&
+      !/伴奏|纯音乐/i.test(song)) return [];
+  // 歌名对不上（七里香→我的地盘、曹操→波间带、她的睫毛→黄昏）不要；
+  // 单段关键词且返回的歌手就是该词时，是按歌手搜的，放行。
+  if (song && baseTitle(retSong) !== baseTitle(song)) {
+    if (singer || !singersMatch(retSinger, song)) return [];
+  }
+  // 歌手对不上（消愁→七月的柿子、像我这样的人→姜育恒、青花→晚风携来曲调）不要
+  if (singer && !singersMatch(retSinger, singer)) return [];
   return [mgTag({
     id: String(d.copyrightId || d.id || ""),
-    title: d.song || d.title || d.songName || keyword,
-    artist: d.singer || d.artist || "",
+    title: cleanHashSuffix(retSong) || keyword,
+    artist: retSinger,
     album: d.album || "",
     artwork: d.picture || "",
     _contentId: String(d.contentId || ""),
     _copyrightId: String(d.copyrightId || ""),
+    _mgUrl: String(d.url || ""),
     _mgTypes: Array.isArray(d.types) ? d.types : [],
   })];
 }
 
 async function getMediaSourceMg(song, q) {
-  const name = song.title || "";
+  // v1.1.3：不再拿标题去 oiapi 盲查。优先用搜索时已保存的直链
+  // （_mgUrl，搜到的就是哪条就播哪条）；直链带签名可能过期，先探一下，
+  // 探不通再走重查。重查先“歌名+歌手”再只“歌名”，n=1..3 并行取，
+  // 校验返回的歌名/歌手与所点结果一致，不一致就换下一条，
+  // 全都不一致就不放链接（宁可播不出，也不播错歌）。
+  const name = cleanHashSuffix(song.title || "");
   const singer = song.artist || "";
-  for (const msg of [name, name + " " + singer]) {
-    try {
-      const b = await getJson(
-        "https://oiapi.net/api/MiGu_Music?msg=" + enc(msg) + "&n=1&type=json");
-      const d = b && b.data;
-      if (!d) continue;
+  const saved = song._mgUrl || "";
+  if (isUrl(saved)) {
+    const p = await probeAudio(saved, false);
+    if (p.ok) return { url: await miguUpgrade(saved.trim(), song, q) };
+  }
+  const queries = [];
+  if (name && singer) queries.push(name + " " + singer);
+  if (name) queries.push(name);
+  for (const msg of queries) {
+    const cands = await Promise.allSettled([1, 2, 3].map(async (n) => {
+      try {
+        const b = await getJson(
+          "https://oiapi.net/api/MiGu_Music?msg=" + enc(msg) + "&n=" + n + "&type=json");
+        return (b && b.data) || null;
+      } catch (e) { return null; }
+    }));
+    for (const r of cands) {
+      if (r.status !== "fulfilled" || !r.value) continue;
+      const d = r.value;
+      if (!mgRecordMatches(d, name, singer)) continue;
       if (Array.isArray(d.types)) song._mgTypes = d.types;
       if (d.contentId) song._contentId = String(d.contentId);
       if (d.copyrightId) song._copyrightId = String(d.copyrightId);
       const base = d.url || d.musicUrl || d.playUrl || pickUrl(d);
       if (!isUrl(base)) continue;
       return { url: await miguUpgrade(base.trim(), song, q) };
-    } catch (e) { /* 换下一条 */ }
+    }
   }
   return null;
 }
@@ -1559,7 +2149,7 @@ async function importMusicSheet(urlLike) {
 
 module.exports = {
   platform: "kugou·修复版",
-  author: "hebijunge（修复：Muse，2026-12-02）",
+  author: "Muse for 茜茜",
   version: "9.9.9",
   description: "茜茜合集·五平台：网易云音乐+QQ音乐+酷我+酷狗+咪咕五个平台合在一个插件里，" +
     "搜到的每首歌都标了是哪个平台（platform 字段）。支持搜索、播放、歌词、排行榜、" +
