@@ -1,25 +1,27 @@
 /*!
  * @name netease（修复版）
- * @description 五大平台(wy/tx/kw/kg/mg)合并音源｜修复版：链路与茜茜合集 v13 手机版一致（2026-12-14 修复）
+ * @description 五大平台(wy/tx/kw/kg/mg)合并音源｜修复版：链路与茜茜合集 v19 手机版一致（2026-12-17 三修）
  * @version 9.9.9
- * @author Muse for 茜茜 (based on 1010 / Lincoln, MIT)（修复：Muse，2026-12-02；二修 2026-12-14）
+ * @author Muse for 茜茜 (based on 1010 / Lincoln, MIT)（修复：Muse，2026-12-02；三修 2026-12-17）
  * @license MIT
- * @update 2026-12-14
+ * @update 2026-12-17
  * @changelog
- *   2026-12-14 二修：旧修复版酷狗链只剩星海旧域名（yy/yy1.zddyr.top，
- *     已被注册局封禁），2026-12-14 实测酷狗取链全部超时；网易/酷我/QQ/咪咕
- *     当日仍整曲。整文件链路换成茜茜合集 v13 手机版已验证链路：网易 Thomas
- *     海棠主+镜像+星海 yy.kxwa.top、酷我海棠主+镜像+星海、酷狗 Thomas 海棠
- *     主+重试+镜像+星海、QQ 巡回寺→Vkeys→tang、咪咕溯音；删除 GD 与星海
- *     旧域名死链。落雪 v1 格式、手机可用，version 9.9.9 不变。
+ *   2026-12-17 三修：旧修复版（二修，v13 链路）含 tang 死链（2026-12-15 删）且链路过时；2026-12-17 复测网易/QQ/酷我/酷狗整曲、咪咕溯音繁忙。整文件链路换成茜茜合集 v19 手机版
+ *     已验证链路：网易海棠主+镜像（wy 路由 2026-12-16 全天 404、
+ *     2026-12-17 恢复整曲后加回链首）+星海 yy.kxwa.top+栖杰+
+ *     bileizhen 四家兜底、QQ Vkeys+巡回寺、酷我海棠主+镜像+星海+
+ *     animemusic、酷狗海棠主+重试+镜像+星海、咪咕溯音
+ *     （2026-12-16/17 连续系统繁忙，单点故障待恢复）。
+ *     落雪 v1 格式、手机可用，version 9.9.9 不变。
  */
+
 
 const { EVENT_NAMES, request, on, send } = globalThis.lx
 
 // ==================== 可调参数 ====================
 const CFG = {
-  reqTimeout: 8000,      // 单条链路超时(ms) —— v9.3 硬编码 2000 过短，易误杀慢链路
-  concurrent: 3,         // 首批并发链路数
+  reqTimeout: 10000,     // 单条链路超时(ms) —— v15 放宽到 10s，手机网络慢时不误杀
+  concurrent: 3,         // v15 起调度改为错峰竞速（见 getUrl），此值仅保留兼容
   cacheTTL: 3 * 60 * 60 * 1000,  // 缓存有效期 3 小时
   cacheMax: 600,         // 缓存最大条目
   failThreshold: 3,      // 连续失败多少次后降权
@@ -179,17 +181,18 @@ const enc = v => encodeURIComponent(String(v === undefined || v === null ? '' : 
 // ==================== 咪咕派生升级（v7 新增，仅 mg 用） ====================
 /** Range probe：只取前 1024 字节，判断派生地址是否为真音频，并尽量拿到总量。
  *  返回 { ok, size }；size 为 Content-Range/Content-Length 总量，拿不到为 0。 */
-function probeAudio(url, wantFlac) {
+function probeAudio(url, wantFlac, hop) {
+  hop = hop || 0
   return new Promise(resolve => {
     let settled = false
     const done = v => { if (!settled) { settled = true; resolve(v) } }
-    const timer = setTimeout(() => done({ ok: false, size: 0 }), 3500)
+    // v15: 探活预算 3.5s -> 7s（栖杰 302+CDN 首字节实测 3.17–5.20s，旧预算误杀）
+    const timer = setTimeout(() => done({ ok: false, size: 0 }), 7000)
     try {
-      request(url, { method: 'GET', timeout: 3000, headers: { 'User-Agent': UA, Range: 'bytes=0-1023' } }, (err, res) => {
+      request(url, { method: 'GET', timeout: 6500, headers: { 'User-Agent': UA, Range: 'bytes=0-1023' } }, (err, res) => {
         clearTimeout(timer)
         if (err) return done({ ok: false, size: 0 })
         const code = (res && res.statusCode) || 0
-        if (code >= 400) return done({ ok: false, size: 0 })
         const headers = (res && res.headers) || {}
         const hget = k => {
           for (const key of Object.keys(headers)) {
@@ -197,6 +200,19 @@ function probeAudio(url, wantFlac) {
           }
           return ''
         }
+        // v15: 手动跟一跳 3xx，不依赖宿主 request 是否自动跟重定向；返回最终直链
+        if (code >= 300 && code < 400 && hop < 2) {
+          let loc = hget('location')
+          if (loc && loc.charAt(0) === '/') {
+            const m = /^(https?:\/\/[^/]+)/.exec(url)
+            if (m) loc = m[1] + loc
+          }
+          if (loc && /^https?:\/\//.test(loc)) {
+            return probeAudio(loc, wantFlac, hop + 1).then(r => done(r.ok ? { ok: true, size: r.size, finalUrl: r.finalUrl || loc } : r))
+          }
+          return done({ ok: false, size: 0 })
+        }
+        if (code >= 400) return done({ ok: false, size: 0 })
         const ct = hget('content-type')
         if (/text\//i.test(ct) || /json/i.test(ct) || /xml/i.test(ct) || /wml/i.test(ct)) return done({ ok: false, size: 0 })
         let total = 0
@@ -216,7 +232,7 @@ function probeAudio(url, wantFlac) {
         } else if (head.slice(0, 3) !== 'ID3' && !(body && body.length >= 2 && body[0] === 0xFF && (body[1] & 0xE0) === 0xE0) && !/audio/i.test(ct)) {
           return done({ ok: false, size: 0 })
         }
-        done({ ok: true, size: total })
+        done({ ok: true, size: total, finalUrl: url })
       })
     } catch (e) { clearTimeout(timer); done({ ok: false, size: 0 }) }
   })
@@ -291,7 +307,10 @@ function thomasParse(body, ctx) {
   if (!d || typeof d.url !== 'string' || !/^https?:\/\//.test(d.url) || d.url === 'None') return null
   if (ctx && ctx.name && d.name) {
     const normName = s => String(s).toLowerCase().replace(/[(（].*?[)）]/g, '').replace(/[\s·.,\-_!！?？~～'"“”‘’]/g, '')
-    if (normName(d.name) !== normName(ctx.name)) return null
+    const dn = normName(d.name), cn = normName(ctx.name)
+    // v15: 放宽为包含匹配或歌手命中，避免歌名写法差异误拒整曲（防串歌仍靠歌手兜底）
+    const nameOk = dn === cn || dn.indexOf(cn) >= 0 || cn.indexOf(dn) >= 0
+    if (!nameOk && !singerHit(ctx.singer, d.artist)) return null
   }
   return d.url
 }
@@ -316,7 +335,7 @@ async function xhFetchToken() {
   if (!xhDeviceId) xhDeviceId = 'lx-online-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
   const body = await httpGet(XH_BASE + 'token.php?device_id=' + enc(xhDeviceId), {
     headers: { 'User-Agent': 'lx-music', 'X-Client': XH_CLIENT },
-    timeout: 6000,
+    timeout: 8000,
   })
   const tk = body && body.data && body.data.token
   if (typeof tk !== 'string' || !tk) throw new Error('星海令牌获取失败')
@@ -332,6 +351,8 @@ async function xhGet(url) {
     timeout: CFG.reqTimeout,
   })
   let body = await doGet()
+  // v15: 已拿到直链就直接用，不再因 tk_mismatch 重取令牌重复请求（旧逻辑翻倍星海耗时）
+  if (xhParse(body)) return body
   const auth = body && body.auth
   if (auth && (auth.tk_mismatch === true || auth.tk_error || auth.device_id === 'untrusted-token')) {
     await xhFetchToken()
@@ -361,7 +382,60 @@ async function xinghaiRun(ctx) {
   const direct = xhParse(body)
   if (!isLikelyAudio(direct)) throw new Error('星海未取到直链')
   if (!(await precheck(direct))) throw new Error('星海直链不可播放')
-  return direct
+  // v15: 星海返回的 126.net http 直链升 https，避开安卓明文拦截
+  return direct.replace(/^http:\/\/((?:m\d+|iot\d+)\.music\.126\.net)/, 'https://$1')
+}
+
+
+// ==================== 栖杰 / bileizhen 网易后端（v14 新增，2026-12-14 实测） ====================
+// 两家都是 302 跳网易官方 CDN 的重定向型接口，独立运营方，与海棠/星海无关。
+// 栖杰 Meting api.qijieya.cn/meting/?server=netease&type=url&br=&id=
+//   br：128/320/999（999 出真 FLAC 35,536,923）。
+// bileizhen api.bileizhen.top/api/netease?id=&level=（level 同 Thomas 映射）。
+// 2026-12-14 实测：温柔 320k 两家均 3/3 整曲 10,794,885、flac 真 FLAC
+// 35,536,923；VIP 歌《江南》320k 整曲 10,720,697。周杰伦《晴天》网易版
+// 两家均出不来（版权），海棠链在前不受影响。
+// 带大小门槛：probeAudio 验魔数与总量，30 秒试听（481,115）过不了门槛，
+// 上游退化时自动判失败落下一条，不会把试听当整曲播。
+const WY_REDIRECT_MIN = { '128k': 1000000, '192k': 1500000, '320k': 2000000, flac: 5000000, flac24bit: 5000000, hires: 5000000, master: 5000000 }
+
+async function wyRedirectRun(url, ctx, label) {
+  const r = await probeAudio(url, ctx.q === 'flac' || ctx.q === 'flac24bit' || ctx.q === 'hires' || ctx.q === 'master')
+  if (!r.ok) throw new Error(label + '未取到直链')
+  const min = WY_REDIRECT_MIN[ctx.q] || 2000000
+  if (r.size > 0 && r.size < min) throw new Error(label + '疑似试听片段')
+  // v15: 返回探活解析出的最终 CDN 直链（手动跟重定向时），播放器无需再跳 302；
+  // 126.net 的 http 直链升 https（CDN 支持，避开安卓明文拦截）
+  return (r.finalUrl || url).replace(/^http:\/\/((?:m\d+|iot\d+)\.music\.126\.net)/, 'https://$1')
+}
+
+const QIJIEYA_BR = { '128k': '128', '192k': '320', '320k': '320', flac: '999', flac24bit: '999', hires: '999', master: '999' }
+function qijieyaRun(ctx) {
+  return wyRedirectRun('https://api.qijieya.cn/meting/?server=netease&type=url&br=' + (QIJIEYA_BR[ctx.q] || '320') + '&id=' + enc(ctx.id), ctx, '栖杰')
+}
+function bileizhenRun(ctx) {
+  return wyRedirectRun('https://api.bileizhen.top/api/netease?id=' + enc(ctx.id) + '&level=' + (THOMAS_LEVEL[ctx.q] || 'exhigh'), ctx, 'bileizhen')
+}
+
+// ==================== animemusic 酷我后端（v14 新增，2026-12-14 实测） ====================
+// animemusic.bzxhkj.com/v1/index.php/music/url（公开接口，空 key 即可）。
+// 只接酷我腿：晴天 320k 4/4 整曲 10,792,943（酷我官方 CDN 直链）。
+// 其网易/酷狗腿只是转指念心死链（wy.php 522、kg.php 404），不采用。
+// 返回直链后带大小门槛验真，76KB 短片过不了。
+const ANIME_KW_Q = { '128k': '128k', '192k': '320k', '320k': '320k', flac: 'flac', flac24bit: 'flac' }
+async function animemusicKwRun(ctx) {
+  const body = await httpGet('https://animemusic.bzxhkj.com/v1/index.php/music/url?key=', {
+    method: 'POST',
+    body: JSON.stringify({ source: 'kw', musicId: String(ctx.id), quality: ANIME_KW_Q[ctx.q] || '320k' }),
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'lx-music-desktop/2.10.1', 'X-Api-Key': '' },
+    timeout: CFG.reqTimeout,
+  })
+  const u = body && body.code === 200 && typeof body.url === 'string' ? body.url.trim() : ''
+  if (!/^https?:\/\//.test(u) || u.indexOf('kuwo.cn') < 0) throw new Error('animemusic未取到直链')
+  const r = await probeAudio(u, ctx.q === 'flac' || ctx.q === 'flac24bit')
+  if (!r.ok) throw new Error('animemusic直链不可播放')
+  if (r.size > 0 && r.size < 1000000) throw new Error('animemusic疑似短片')
+  return u
 }
 
 // ==================== 链路定义 ====================
@@ -369,13 +443,16 @@ async function xinghaiRun(ctx) {
 // 顺序即优先级；实测通过率高的排前面。direct=true 的见 runLink 说明。
 const CHAIN = {
   wy: [
+    // v19: Thomas 海棠网易双域名恢复加回链首（2026-12-17 实测：
+    // 温柔/江南双域名 12 次请求 9 次整曲 10,794,885/10,720,697，
+    // 余 3 次连接断开、无 404；12-16 全天 404 已消失。主+镜像同
+    // 运营方，晨间若再 404 快速失败、由星海/栖杰/bileizhen 接住。）
     {
       name: 'Thomas网易',
       build: c => `https://musicapi.haitangw.net/music/wy_song_kw.php?id=${enc(c.id)}&type=json&level=${THOMAS_LEVEL[c.q] || 'exhigh'}`,
       parse: thomasParse,
     },
     {
-      // v12: 海棠镜像域名兜底（同运营方，主域名挂了切这个；2026-12-11 实测整曲）
       name: 'Thomas网易·镜像',
       build: c => `https://music.haitangw.cc/music/wy_song_kw.php?id=${enc(c.id)}&type=json&level=${THOMAS_LEVEL[c.q] || 'exhigh'}`,
       parse: thomasParse,
@@ -385,16 +462,25 @@ const CHAIN = {
       name: '星海网易',
       run: xinghaiRun,
     },
+    {
+      // v14: 栖杰 Meting 独立后端兜底（2026-12-14 实测 VIP 整曲，带大小门槛）
+      name: '栖杰网易',
+      run: qijieyaRun,
+    },
+    {
+      // v14: bileizhen 独立后端兜底（2026-12-14 实测 VIP 整曲，带大小门槛）
+      name: 'bileizhen网易',
+      run: bileizhenRun,
+    },
   ],
   tx: [
     {
-      name: '巡回寺QQ',
-      build: c => `https://api.xunhuisi.store/API/QQMusic/Song.php?mid=${enc(c.id)}&type=json`,
-      parse: b => (b && typeof b === 'object' && typeof b.music_url === 'string' && /^https?:\/\//.test(b.music_url.trim())) ? b.music_url.trim() : pickUrl(b),
-    },
-    {
+      // v17: Vkeys 前置（巡回寺 522 连续三天晨间出现，Vkeys 全日稳定；
+      // 2026-12-15 实测 q8 320k mp3 10,792,943 整曲）。onlyQuality 放宽
+      // 到 128k：tang 删除后 128k 原只剩巡回寺一条，128k 请求回 320k
+      // 整曲属升级，128k 不再单点依赖巡回寺。
       name: '落月v3-320k',
-      onlyQuality: ['320k'],
+      onlyQuality: ['320k', '128k'],
       build: c => `https://api.vkeys.cn/music/tencent/song/link?mid=${enc(c.id)}&quality=8`,
       parse: b => {
         if (b && b.code === 0 && b.data && typeof b.data.url === 'string' && /^https?:\/\//.test(b.data.url)) return b.data.url
@@ -408,17 +494,15 @@ const CHAIN = {
       hiresOnly: true,
     },
     {
-      // v12: tang QQ 后端（星尘源比对发现，2026-12-11 实测：sq 真 FLAC
-      // 55,397,039、hq m4a 整曲 6,519,764、standard 3,283,546，官方 CDN）
-      name: 'tangQQ',
-      build: c => `https://tang.api.s01s.cn/music_open_api.php?mid=${enc(c.id)}`,
-      parse: (b, c) => {
-        if (!b || typeof b !== 'object') return null
-        const field = { flac: 'song_play_url_sq', '320k': 'song_play_url_hq', '128k': 'song_play_url_standard' }[c.q] || 'song_play_url_hq'
-        const u = b[field] || b.song_play_url_hq || b.song_play_url
-        return (typeof u === 'string' && /^https?:\/\//.test(u.trim())) ? u.trim() : null
-      },
+      // v17: 巡回寺降为兜底（独立运营方保留；2026-12-15 第一遍 522
+      // 0/3、11:01 恢复 3/3，C600 m4a 整曲 6,519,764）
+      name: '巡回寺QQ',
+      build: c => `https://api.xunhuisi.store/API/QQMusic/Song.php?mid=${enc(c.id)}&type=json`,
+      parse: b => (b && typeof b === 'object' && typeof b.music_url === 'string' && /^https?:\/\//.test(b.music_url.trim())) ? b.music_url.trim() : pickUrl(b),
     },
+    // v17: tangQQ 已删除（tang.api.s01s.cn 2026-12-14 9/9、12-15 5/5
+    // 空回复，连续两天全灭；其 sq/hq/standard 档位由 Vkeys 无损/q8
+    // 与巡回寺覆盖，见 v17 changelog）
   ],
   kw: [
     {
@@ -436,6 +520,11 @@ const CHAIN = {
       // v13: 星海独立后端兜底（2026-12-13 实测晴天 320k/flac 整曲）
       name: '星海酷我',
       run: xinghaiRun,
+    },
+    {
+      // v14: animemusic 独立后端兜底（2026-12-14 实测晴天整曲，带大小门槛）
+      name: 'animemusic酷我',
+      run: animemusicKwRun,
     },  ],
   kg: [
     {
@@ -531,7 +620,9 @@ function precheck(url, strictErr) {
         // 解析出的 CDN 直链出错仍放行（CDN 可能拒 Range 但能播）。
         if (err) return done(!strictErr)
         const code = (res && res.statusCode) || 0
-        if (code === 0 || code >= 400) return done(false)
+        if (code === 0) return done(!strictErr)
+        // v15: 只对确凿死链判失败；403/416 等 Range 拒绝时播放器仍可能播，不误杀
+        if (code === 404 || code === 410 || code >= 500) return done(false)
         const body = res && res.body
         if (typeof body === 'string' && (/^\s*<(!doctype|html)/i.test(body) || /^\s*\{/.test(body))) return done(false)
         done(true)
@@ -573,7 +664,11 @@ async function runLink(link, ctx) {
   return finalUrl
 }
 
-// ==================== 调度：优先级并发 + 串行兜底 ====================
+// ==================== 调度：优先级错峰竞速（v15） ====================
+// v15: 旧调度 allSettled 等首批链全部落定才返回已成功的结果，慢链（星海
+// 令牌流程/超时链）把单曲耗时拖到 19 秒级，手机端报“调用接口失败”。
+// 改为按优先级错峰启动、任一链成功立即返回；未落定的慢链不阻塞，
+// 其后续成败不计入降权。全部失败才抛错（总时限 25 秒兜底）。
 async function getUrl(platform, musicInfo, requestedQuality) {
   const qualitys = PLATFORM_QUALITY[platform]
   if (!qualitys) throw new Error('不支持的平台: ' + platform)
@@ -600,32 +695,85 @@ async function getUrl(platform, musicInfo, requestedQuality) {
   if (!links.length) links = (CHAIN[platform] || []).slice()
 
   const errors = []
-  const batch = links.slice(0, CFG.concurrent)
-  if (batch.length) {
-    const results = await Promise.allSettled(batch.map(l =>
-      runLink(l, ctx).then(u => { markOk(l.name); return { link: l, url: u } })
-    ))
-    // 严格按数组顺序取首个成功者，尊重链路优先级
-    for (let i = 0; i < results.length; i++) {
-      const r = results[i]
-      if (r.status === 'fulfilled') { cacheSet(ck, r.value.url); return r.value.url }
-      markFail(batch[i].name)
-      errors.push(batch[i].name + ':' + ((r.reason && r.reason.message) || '失败'))
-    }
-  }
-  // 串行兜底剩余链路
-  for (const l of links.slice(CFG.concurrent)) {
-    try {
-      const u = await runLink(l, ctx)
-      markOk(l.name)
-      cacheSet(ck, u)
-      return u
-    } catch (e) {
-      markFail(l.name)
-      errors.push(l.name + ':' + (e.message || '失败'))
-    }
-  }
+  const winner = await new Promise(resolve => {
+    let settled = false
+    let remaining = links.length
+    const finish = u => { if (!settled) { settled = true; clearTimeout(deadline); resolve(u) } }
+    const deadline = setTimeout(() => finish(null), 25000)
+    links.forEach((l, i) => {
+      // v15: 前三条快启动，靠后兜底链（如 bileizhen 连接不稳）延迟启动，
+      // 只在前排慢/挂时才有机会胜出，避免不稳链抢先返回
+      const stagger = i < 3 ? i * 300 : 900 + (i - 2) * 1200
+      setTimeout(() => {
+        if (settled) return
+        runLink(l, ctx).then(u => {
+          if (settled) return
+          markOk(l.name)
+          finish(u)
+        }).catch(e => {
+          if (settled) return
+          markFail(l.name)
+          errors.push(l.name + ':' + ((e && e.message) || '失败'))
+          remaining--
+          if (!remaining) finish(null)
+        })
+      }, stagger)
+    })
+  })
+  if (winner) { cacheSet(ck, winner); return winner }
   throw new Error('全部链路失败 → ' + errors.join(' | '))
+}
+
+
+// ==================== 网易源侧搜索 (v16) ====================
+// LX-X 改版协议支持源侧 search 动作（本地源“非常刀 v5”“幻音 v3”均有实现）：
+// inited 里 wy actions 声明 'search' 后，宿主网易搜索改走源侧，绕开宿主内置
+// 搜索调官方接口重试耗尽报 “try max num” 的问题。
+// 主链：网易官方 cloudsearch/pc POST 直连（失败重试一次）；兜底：溯音 oiapi。
+function fmtInterval(ms) {
+  const s = Math.round((Number(ms) || 0) / 1000)
+  const m = Math.floor(s / 60), ss = s % 60
+  return (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss
+}
+function wySearchItem(id, name, singer, albumName, albumId, pic, dt) {
+  id = String(id)
+  return {
+    name: name || '', singer: singer || '', albumName: albumName || '',
+    albumId: albumId ? String(albumId) : '', id, songmid: id, source: 'wy',
+    interval: fmtInterval(dt), img: pic || '',
+    meta: { picture: pic || '', wy: { id, url_id: id, lyric_id: id } },
+  }
+}
+async function wySearchOfficial(keyword, limit, page) {
+  const offset = (page - 1) * limit
+  const data = await httpGet('https://music.163.com/api/cloudsearch/pc', {
+    method: 'POST', timeout: 10000,
+    headers: { Referer: 'https://music.163.com', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 's=' + enc(keyword) + '&type=1&limit=' + limit + '&offset=' + offset,
+  })
+  const songs = data && data.result && data.result.songs
+  if (!Array.isArray(songs) || !songs.length) throw new Error('官方搜索无结果')
+  return songs.map(s => wySearchItem(s.id, s.name,
+    (s.ar || []).map(a => a && a.name).filter(Boolean).join('、'),
+    s.al && s.al.name, s.al && s.al.id, s.al && s.al.picUrl, s.dt))
+}
+async function wySearchOiapi(keyword, limit) {
+  const data = await httpGet('https://oiapi.net/api/Music_163?name=' + enc(keyword), { timeout: 10000 })
+  const items = data && data.data && data.data.items
+  if (!Array.isArray(items) || !items.length) throw new Error('溯音搜索无结果')
+  return items.slice(0, limit).map(s => wySearchItem(s.id, s.name,
+    (s.singers || []).map(a => a && a.name).filter(Boolean).join('、'), '', '', s.picurl, 0))
+}
+async function searchWy(info) {
+  const keyword = String((info && info.keyword) || '').trim()
+  if (!keyword) throw new Error('需要搜索关键词')
+  const limit = Math.min(Math.max(Number(info && info.limit) || 30, 1), 50)
+  const page = Math.max(Number(info && info.page) || 1, 1)
+  const errors = []
+  try { return await wySearchOfficial(keyword, limit, page) } catch (e) { errors.push('官方:' + ((e && e.message) || e)) }
+  try { return await wySearchOfficial(keyword, limit, page) } catch (e) { errors.push('官方重试:' + ((e && e.message) || e)) }
+  try { return await wySearchOiapi(keyword, limit) } catch (e) { errors.push('溯音:' + ((e && e.message) || e)) }
+  throw new Error('网易搜索失败 → ' + errors.join(' | '))
 }
 
 // ==================== 注册 ====================
@@ -634,12 +782,16 @@ Object.keys(PLATFORM_QUALITY).forEach(p => {
   sourceConfig[p] = {
     name: PLATFORM_NAMES[p],
     type: 'music',
-    actions: ['musicUrl'],
+    actions: p === 'wy' ? ['musicUrl', 'search'] : ['musicUrl'],
     qualitys: PLATFORM_QUALITY[p],
   }
 })
 
 on(EVENT_NAMES.request, ({ action, source, info }) => {
+  if (action === 'search') {
+    if (source !== 'wy') return Promise.reject(new Error('该平台不支持源侧搜索'))
+    return searchWy(info)
+  }
   if (action !== 'musicUrl') return Promise.reject(new Error('action not support'))
   if (!sourceConfig[source]) return Promise.reject(new Error('source not support'))
   const musicInfo = info && info.musicInfo
@@ -649,4 +801,4 @@ on(EVENT_NAMES.request, ({ action, source, info }) => {
 
 send(EVENT_NAMES.inited, { openDevTools: false, sources: sourceConfig })
 
-console.log('茜茜合集音源 v13.0.0 手机版已加载 —— 平台: wy/tx/kw/kg/mg')
+console.log('茜茜合集音源 v19.0.0 手机版已加载 —— 平台: wy/tx/kw/kg/mg')

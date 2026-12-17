@@ -1,17 +1,18 @@
 /*!
  * @name qq（修复版）
- * @description 五大平台(wy/tx/kw/kg/mg)合并音源｜修复版：链路与茜茜合集 v17 手机版一致（2026-12-16 二修）
+ * @description 五大平台(wy/tx/kw/kg/mg)合并音源｜修复版：链路与茜茜合集 v19 手机版一致（2026-12-17 三修）
  * @version 9.9.9
- * @author Muse for 茜茜 (based on 1010 / Lincoln, MIT)（修复：Muse，2026-12-02；二修 2026-12-16）
+ * @author Muse for 茜茜 (based on 1010 / Lincoln, MIT)（修复：Muse，2026-12-02；三修 2026-12-17）
  * @license MIT
- * @update 2026-12-16
+ * @update 2026-12-17
  * @changelog
- *   2026-12-16 二修：旧修复版链路含星海旧域名 yy/yy1.zddyr.top（已被
- *     注册局封禁）与 GD 死链，2026-12-15 复测五平台取链全部失败。整文件链路换成
- *     茜茜合集 v17 手机版已验证链路：网易海棠主+镜像+星海 yy.kxwa.top
- *     +栖杰+bileizhen、QQ Vkeys+巡回寺、酷我海棠主+镜像+星海+animemusic、
- *     酷狗海棠主+重试+镜像+星海、咪咕溯音；删除 GD、星海旧域名与 tang
- *     死链。落雪 v1 格式、手机可用，version 9.9.9 不变。
+ *   2026-12-17 三修：旧修复版（二修，v17 链路）海棠网易路由 2026-12-16 判死后链路已过时；2026-12-17 复测网易/QQ/酷我/酷狗整曲、咪咕溯音繁忙。整文件链路换成茜茜合集 v19 手机版
+ *     已验证链路：网易海棠主+镜像（wy 路由 2026-12-16 全天 404、
+ *     2026-12-17 恢复整曲后加回链首）+星海 yy.kxwa.top+栖杰+
+ *     bileizhen 四家兜底、QQ Vkeys+巡回寺、酷我海棠主+镜像+星海+
+ *     animemusic、酷狗海棠主+重试+镜像+星海、咪咕溯音
+ *     （2026-12-16/17 连续系统繁忙，单点故障待恢复）。
+ *     落雪 v1 格式、手机可用，version 9.9.9 不变。
  */
 
 
@@ -442,13 +443,16 @@ async function animemusicKwRun(ctx) {
 // 顺序即优先级；实测通过率高的排前面。direct=true 的见 runLink 说明。
 const CHAIN = {
   wy: [
+    // v19: Thomas 海棠网易双域名恢复加回链首（2026-12-17 实测：
+    // 温柔/江南双域名 12 次请求 9 次整曲 10,794,885/10,720,697，
+    // 余 3 次连接断开、无 404；12-16 全天 404 已消失。主+镜像同
+    // 运营方，晨间若再 404 快速失败、由星海/栖杰/bileizhen 接住。）
     {
       name: 'Thomas网易',
       build: c => `https://musicapi.haitangw.net/music/wy_song_kw.php?id=${enc(c.id)}&type=json&level=${THOMAS_LEVEL[c.q] || 'exhigh'}`,
       parse: thomasParse,
     },
     {
-      // v12: 海棠镜像域名兜底（同运营方，主域名挂了切这个；2026-12-11 实测整曲）
       name: 'Thomas网易·镜像',
       build: c => `https://music.haitangw.cc/music/wy_song_kw.php?id=${enc(c.id)}&type=json&level=${THOMAS_LEVEL[c.q] || 'exhigh'}`,
       parse: thomasParse,
@@ -797,4 +801,4 @@ on(EVENT_NAMES.request, ({ action, source, info }) => {
 
 send(EVENT_NAMES.inited, { openDevTools: false, sources: sourceConfig })
 
-console.log('茜茜合集音源 v17.0.0 手机版已加载 —— 平台: wy/tx/kw/kg/mg')
+console.log('茜茜合集音源 v19.0.0 手机版已加载 —— 平台: wy/tx/kw/kg/mg')
